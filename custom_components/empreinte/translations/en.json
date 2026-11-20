@@ -29,6 +29,7 @@
           "climate_entity": "Air conditioner / heat pump",
           "climate_energy": "Its energy meter",
           "fridge_kwh_year": "Fridge consumption",
+          "solar_kwc": "Solar panels (kWc)",
           "extra_lines": "Other estimated energy meters"
         },
         "data_description": {
@@ -36,6 +37,7 @@
           "climate_entity": "While it runs, its compressor makes the curve go up and down: Empreinte ignores these small steps instead of inventing appliances.",
           "climate_energy": "Its own kWh meter, if it has one: it gets its own line in the daily balance.",
           "fridge_kwh_year": "kWh per year, from its energy label. Too small to be seen on the curve, it is estimated and taken out of « unidentified ». 0 = not estimated.",
+          "solar_kwc": "Peak power of your solar panels, installed or planned (for example 3.2). Empreinte estimates their yearly output, how much the house would use directly and the savings. 0 = none.",
           "extra_lines": "For example Powercalc meters (lights, internet box, alarm): taken out of « unidentified » in the balance, never added to the Energy dashboard."
         }
       },

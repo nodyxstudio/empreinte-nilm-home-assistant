@@ -187,7 +187,9 @@ class Ranking(_Line):
                 "mois_kwh": self.coord.ranking.get("mois_kwh"), "jour_kwh": self.coord.ranking.get("jour_kwh"),
                 "hier_kwh": self.coord.ranking.get("hier_kwh"), "prix": self.coord.ranking.get("prix"),
                 "couts": self.coord.ranking.get("couts", []), "utilisations": self.coord.ranking.get("utilisations", []),
-                "heures": self.coord.ranking.get("heures")}
+                "heures": self.coord.ranking.get("heures"), "nuit": self.coord.ranking.get("nuit"),
+                "semaine": self.coord.ranking.get("semaine"), "tarifs": self.coord.ranking.get("tarifs"),
+                "solaire": self.coord.ranking.get("solaire")}
 
 
 

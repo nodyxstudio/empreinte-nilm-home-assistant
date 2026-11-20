@@ -8,6 +8,7 @@ CONF_MEASURED = "measured"                # prises connectées qui mesurent déj
 CONF_CLIMATE = "climate_entity"           # la clim / pompe à chaleur (son thermostat)
 CONF_CLIMATE_ENERGY = "climate_energy"    # … et son compteur d'énergie (kWh), s'il existe
 CONF_FRIDGE_KWH = "fridge_kwh_year"       # le frigo : sa consommation annuelle (étiquette énergie), 0 = pas estimé
+CONF_SOLAR_KWC = "solar_kwc"              # panneaux solaires (installés ou en projet) : puissance en kWc, 0 = aucun
 CONF_SHARED = "shared_plugs"             # prises partagées : [{"entity": prise, "names": [appareils branchés dessus]}]
 CONF_EXTRA_LINES = "extra_lines"          # autres compteurs d'énergie estimés (Powercalc…) à retirer du « non identifié »
 

@@ -336,6 +336,14 @@ class SharedPlugs:
         k = self.key(entity, name)
         return round(self.archived.get(k, 0) + sum(r["wh"] for r in self.runs if r["plug"] == entity and r.get("name") == name) / 1000, 4)
 
+    def usual_s(self, entity: str, name: str) -> float | None:
+        """Durée habituelle d'un programme de cet appareil sur cette prise (médiane des 10 derniers), dès 2 programmes."""
+        mine = sorted((r for r in self.runs if r["plug"] == entity and r.get("name") == name), key=lambda r: r["start"])[-10:]
+        if len(mine) < 2:
+            return None
+        d = sorted(r["end"] - r["start"] for r in mine)
+        return d[len(d) // 2] if len(d) % 2 else (d[len(d) // 2 - 1] + d[len(d) // 2]) / 2
+
     def running(self, entity: str, name: str) -> dict | None:
         o = self.open.get(entity)
         return o if o and o.get("guess") == name else None

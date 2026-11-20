@@ -6,6 +6,7 @@ from homeassistant.components.binary_sensor import BinarySensorDeviceClass, Bina
 from .const import DOMAIN
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
+import time
 
 from .entity import ApplianceEntity, slug
 
@@ -53,5 +54,11 @@ class SharedRunning(BinarySensorEntity):
             return {}
         kwh, price = (o.get("wh") or 0) / 1000, self.coord.ranking.get("prix")
         loc = dt_util.as_local(dt_util.utc_from_timestamp(o["start"]))
-        return {"certitude": round(o["conf"] * 100), "a_confirmer": not o.get("sure"), "debut": f"{loc.hour} h {loc.minute:02d}",
-                "kwh": round(kwh, 2), "eur": round(kwh * price, 2) if price else None}
+        out = {"certitude": round(o["conf"] * 100), "a_confirmer": not o.get("sure"), "debut": f"{loc.hour} h {loc.minute:02d}",
+               "kwh": round(kwh, 2), "eur": round(kwh * price, 2) if price else None}
+        usual = self.coord.shared.usual_s(self.plug, self.app)
+        if usual:                                # fin prévue : d'après la durée habituelle de ses programmes
+            end = dt_util.as_local(dt_util.utc_from_timestamp(o["start"] + usual))
+            out["fin_prevue"] = f"{end.hour} h {end.minute:02d}"
+            out["reste_min"] = max(0, round((o["start"] + usual - time.time()) / 60))
+        return out

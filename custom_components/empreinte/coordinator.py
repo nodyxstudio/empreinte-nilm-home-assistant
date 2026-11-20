@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 from . import engine
 from .engine import engine_median
-from .const import (APPLIANCE_TIPS, CLIM_LAG_KWH, PROGRAMME_GAP_S, TIP_IDS, CLIM_MAX_W, VEILLE_NAME, HYP_MIN_DAYS, HYP_MIN_N, HYP_MIN_SCORE, AUTO_NAME_COHERENCE, AUTO_NAME_DAYS, AUTO_NAME_MARGIN, AUTO_NAME_MIN, AUTO_NAME_SCORE, BACKFILL_DAYS, CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SHARED, CONF_POWER_ENTITY, DATA_DIR, DB_FILE, DOMAIN,
+from .const import (APPLIANCE_TIPS, CLIM_LAG_KWH, PROGRAMME_GAP_S, TIP_IDS, CLIM_MAX_W, VEILLE_NAME, HYP_MIN_DAYS, HYP_MIN_N, HYP_MIN_SCORE, AUTO_NAME_COHERENCE, AUTO_NAME_DAYS, AUTO_NAME_MARGIN, AUTO_NAME_MIN, AUTO_NAME_SCORE, BACKFILL_DAYS, CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SHARED, CONF_SOLAR_KWC, CONF_POWER_ENTITY, DATA_DIR, DB_FILE, DOMAIN,
                     EVENTS_SENT_DAYS, PROCESS_EVERY_S, SAMPLES_KEEP_DAYS)
 from .shared import ON_W as SHARED_ON_W, SharedPlugs
 from .store import Store
@@ -31,6 +31,10 @@ MENAGER_RE = re.compile(r"lave[- ]?linge|lave[- ]?vaisselle|s[eè]che[- ]?linge|
 
 _LOGGER = logging.getLogger(__name__)
 PROFILE_MAX_POINTS = 120
+# Tarifs réglementés (TRV, février 2025, €/kWh TTC) : seuls leurs rapports comptent (appliqués à votre prix du kWh)
+TRV_BASE, TRV_HP, TRV_HC = 0.2016, 0.2146, 0.1696
+TRV_TEMPO = [(300, 0.1552, 0.1288), (43, 0.1792, 0.1447), (22, 0.6586, 0.1518)]   # (jours, HP, HC) bleu, blanc, rouge
+SOLAR_SELL = 0.04     # €/kWh : surplus revendu (obligation d'achat, petites installations), à titre indicatif
 SESSION_GAP_S = 900   # un morceau à moins de 15 min d'une séance (plaques…) peut en faire partie
 RESEGMENT_KEY = "resegment_v7"   # à changer quand la façon de mesurer change : tout est re-mesuré
 
@@ -169,6 +173,7 @@ class Coordinator:
         self.clim_energy = opts.get(CONF_CLIMATE_ENERGY) or None
         self.fridge_kwh = float(opts.get(CONF_FRIDGE_KWH) or 0)
         self.extra_ids: list[str] = list(opts.get(CONF_EXTRA_LINES) or [])
+        self.solar_kwc = float(opts.get(CONF_SOLAR_KWC) or 0)
         self.shared_cfg: list[dict] = [p for p in (opts.get(CONF_SHARED) or []) if p.get("entity")]
         self.shared = SharedPlugs(self.shared_cfg)
         self.store: Store | None = None
@@ -861,6 +866,102 @@ class Coordinator:
             except Exception:  # une statistique absente ne doit rien bloquer
                 heures = None
         self.ranking["heures"] = heures
+        # La nuit, la semaine, les tarifs et le solaire : lus dans les statistiques horaires des 14 derniers jours
+        rest_sid, veille_sid = "sensor.empreinte_bilan_reste_energie", "sensor.empreinte_bilan_veille_energie"
+        label = {**{sid: name for sid, name in devs}, veille_sid: VEILLE_NAME, rest_sid: "Non identifié"}
+        try:
+            H = await rec.async_add_executor_job(statistics_during_period, self.hass, utc_ts(now.timestamp() - 14 * 86400), None,
+                                                 set(label) | ({house} if house else set()), "hour", None, {"change"})
+        except Exception:  # une statistique absente ne doit rien bloquer
+            H = {}
+        H = {sid: [(_ts(x["start"]), max(x.get("change") or 0, 0)) for x in rows] for sid, rows in (H or {}).items()}
+        self.ranking["nuit"] = self._night(H, label, now.timestamp())
+        self.ranking["semaine"] = self._week(H, label, house, now.timestamp(), price)
+        self.ranking["tarifs"] = self._tariffs(H.get(house, []), price) if house else None
+        self.ranking["solaire"] = self._solar(self.solar_kwc, getattr(getattr(self.hass, "config", None), "latitude", 46.0),
+                                              heures, price)
+
+    @staticmethod
+    def _night(H, label, now) -> list:
+        """Ce qui consommait la nuit dernière entre 1 h et 5 h (W moyens), du plus gros au plus petit."""
+        loc = dt_util.as_local(dt_util.utc_from_timestamp(now))
+        end = loc.replace(hour=5, minute=0, second=0, microsecond=0)
+        if loc < end:
+            end -= timedelta(days=1)
+        a, b = end.timestamp() - 4 * 3600, end.timestamp()
+        out = []
+        for sid, name in label.items():
+            k = sum(c for t, c in H.get(sid, []) if a <= t < b)
+            if k * 250 >= 1:                              # au moins 1 W en moyenne
+                out.append({"nom": name, "w": round(k * 250)})
+        return sorted(out, key=lambda r: -r["w"])
+
+    @staticmethod
+    def _week(H, label, house, now, price) -> dict:
+        """Ces 7 derniers jours contre les 7 d'avant : chaque ligne, la maison, et ce qui a le plus augmenté."""
+        def tot(sid, a, b):
+            return sum(c for t, c in H.get(sid, []) if a <= t < b)
+        w1, w0 = now - 7 * 86400, now - 14 * 86400
+        rows = []
+        for sid, name in label.items():
+            k1, k0 = tot(sid, w1, now), tot(sid, w0, w1)
+            if k1 or k0:
+                rows.append({"nom": name, "kwh": round(k1, 2), "kwh_avant": round(k0, 2), "eur": round(k1 * price, 2),
+                             "ecart": round(k1 - k0, 2)})
+        rows.sort(key=lambda r: -r["kwh"])
+        m1, m0 = (tot(house, w1, now), tot(house, w0, w1)) if house else (0, 0)
+        up = max(rows, key=lambda r: r["ecart"], default=None)
+        return {"lignes": rows, "maison_kwh": round(m1, 1), "maison_avant": round(m0, 1), "maison_eur": round(m1 * price, 2),
+                "evolution": round((m1 - m0) / m0 * 100) if m0 else None,
+                "hausse": up if up and up["ecart"] > 0.1 else None}
+
+    @staticmethod
+    def _tariffs(rows, price) -> dict | None:
+        """Ce que coûterait la même consommation en Heures creuses (22 h-6 h) ou en Tempo, sur un an, au lieu du tarif
+        unique. Prix relatifs des tarifs réglementés (TRV) appliqués à votre prix du kWh ; abonnement non compris."""
+        if not rows or not price:
+            return None
+        days = max(len(rows) / 24, 1)                    # une valeur par heure
+        hc = sum(c for t, c in rows if not 6 <= dt_util.as_local(dt_util.utc_from_timestamp(t)).hour < 22) / days
+        hp = sum(c for t, c in rows) / days - hc
+        r = price / TRV_BASE
+        base = (hp + hc) * 365 * price
+        hphc = 365 * (hp * TRV_HP * r + hc * TRV_HC * r)
+        tempo = sum(n * (hp * php + hc * phc) * r for n, php, phc in TRV_TEMPO)
+        return {"kwh_an": round((hp + hc) * 365), "part_hc": round(hc / (hp + hc) * 100) if hp + hc else 0,
+                "base": round(base), "hphc": round(hphc), "tempo": round(tempo), "jours": round(days)}
+
+    @staticmethod
+    def _solar(kwc, lat, heures, price) -> dict | None:
+        """Panneaux solaires : production estimée (selon la latitude), ce que la maison en consommerait directement
+        (heure par heure, d'après sa consommation moyenne du mois), le surplus revendu et l'économie par an."""
+        if not kwc or not heures:
+            return None
+        yearly = kwc * max(900.0, min(1500.0, 1350 - (lat - 43) * 50))
+        frac = [3.5, 5.0, 8.0, 10.0, 11.5, 12.0, 12.5, 11.0, 9.0, 7.0, 4.5, 3.5]
+        days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        H = [v or 0 for v in heures]
+        auto, curve = 0.0, None
+        today = dt_util.now().month
+        for m in range(12):
+            decl = math.radians(23.44) * math.sin(math.radians(360 / 365 * (sum(days[:m]) + 15 - 81)))
+            x = max(-1.0, min(1.0, -math.tan(math.radians(lat)) * math.tan(decl)))
+            half = math.degrees(math.acos(x)) / 15               # demi-durée du jour (h)
+            noon = 14.0 if 3 <= m <= 9 else 13.0                 # midi solaire à l'heure de Paris (été / hiver)
+            rise = noon - half                                   # entre le lever et le coucher seulement
+            shape = [math.sin(math.pi * (h + 0.5 - rise) / (2 * half)) ** 1.5 if 0 < h + 0.5 - rise < 2 * half else 0.0
+                     for h in range(24)]
+            s = sum(shape) or 1
+            day_wh = yearly * 1000 * frac[m] / sum(frac) / days[m]
+            pv = [day_wh * v / s for v in shape]
+            auto += days[m] * sum(min(a, b) for a, b in zip(pv, H)) / 1000
+            if m + 1 == today:
+                curve = [round(v) for v in pv]
+        surplus = yearly - auto
+        return {"kwc": kwc, "production_kwh": round(yearly), "autoconso_kwh": round(auto), "surplus_kwh": round(surplus),
+                "taux_autoconso": round(auto / yearly * 100) if yearly else 0,
+                "couverture": round(auto / (sum(H) * 365 / 1000) * 100) if sum(H) else 0,
+                "eco_eur": round(auto * price), "vente_eur": round(surplus * SOLAR_SELL), "heures_mois": curve}
 
     async def _async_advice(self, devs, price, house):
         """Les économies possibles, calculées sur la vraie consommation de la maison, et ce mois comparé au précédent.

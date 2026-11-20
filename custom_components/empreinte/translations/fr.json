@@ -29,6 +29,7 @@
           "climate_entity": "Clim / pompe à chaleur",
           "climate_energy": "Son compteur d'énergie",
           "fridge_kwh_year": "Consommation du frigo",
+          "solar_kwc": "Panneaux solaires (kWc)",
           "extra_lines": "Autres compteurs d'énergie estimés"
         },
         "data_description": {
@@ -36,6 +37,7 @@
           "climate_entity": "Quand elle tourne, son compresseur fait monter et descendre la courbe : Empreinte ignore ces petits paliers au lieu d'inventer des appareils.",
           "climate_energy": "Son propre compteur de kWh, s'il existe : elle a alors sa ligne dans le bilan par jour.",
           "fridge_kwh_year": "kWh par an, sur son étiquette énergie. Trop discret pour être vu sur la courbe, il est estimé et retiré du « non identifié ». 0 = pas estimé.",
+          "solar_kwc": "Puissance de vos panneaux solaires, installés ou en projet (par exemple 3,2). Empreinte estime leur production sur un an, ce que la maison en consommerait directement et l'économie. 0 = aucun.",
           "extra_lines": "Par exemple des compteurs Powercalc (lampes, box internet, alarme) : retirés du « non identifié » dans le bilan, jamais ajoutés au tableau Énergie."
         }
       },

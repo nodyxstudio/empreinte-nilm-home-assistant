@@ -7,7 +7,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import (CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED,
+from .const import (CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SOLAR_KWC,
                     CONF_POWER_ENTITY, CONF_SHARED, DOMAIN)
 
 # Mots qui trahissent le capteur de toute la maison (compteur Linky, Shelly EM, Lixee, Tic…)
@@ -47,6 +47,8 @@ def _options_schema(cur: dict) -> vol.Schema:
         opt(CONF_FRIDGE_KWH, 0): selector.NumberSelector(
             selector.NumberSelectorConfig(min=0, max=1000, step=1, unit_of_measurement="kWh/an",
                                           mode=selector.NumberSelectorMode.BOX)),
+        opt(CONF_SOLAR_KWC, 0): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, max=36, step=0.1, unit_of_measurement="kWc", mode=selector.NumberSelectorMode.BOX)),
         opt(CONF_EXTRA_LINES, []): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor", device_class="energy", multiple=True)),
     })

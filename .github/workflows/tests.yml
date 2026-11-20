@@ -32,6 +32,7 @@ jobs:
           python tests/test_deux_a_la_fois.py
           python tests/test_decalage.py
           python tests/test_seance.py
+          python tests/test_bilan_extras.py
           python tests/test_fil_principal.py
           python tests/test_reanalyse.py
           python tests/test_classement_zero.py
