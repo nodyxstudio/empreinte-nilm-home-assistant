@@ -31,6 +31,7 @@ MENAGER_RE = re.compile(r"lave[- ]?linge|lave[- ]?vaisselle|s[eè]che[- ]?linge|
 
 _LOGGER = logging.getLogger(__name__)
 PROFILE_MAX_POINTS = 120
+SESSION_GAP_S = 900   # un morceau à moins de 15 min d'une séance (plaques…) peut en faire partie
 RESEGMENT_KEY = "resegment_v7"   # à changer quand la façon de mesurer change : tout est re-mesuré
 
 
@@ -1929,11 +1930,12 @@ class Coordinator:
                     continue
                 keep, other = (a, b) if (a.pinned, -len(ra["prof"])) >= (b.pinned, -len(rb["prof"])) else (b, a)
                 rk, ro = self.rows[keep.id], self.rows[other.id]
+                overlap = min(rk["end"], ro["end"]) - max(rk["start"], ro["start"])
                 if self._both_real(rk, ro):
                     # le compteur montre bien deux consommations en même temps : ce sont deux appareils, et un appareil
                     # ne tourne pas deux fois à la fois. Celle qui n'est pas confirmée perd ce nom (à trier, avec une
                     # proposition) ; si les deux sont confirmées, c'est l'utilisateur qui a raison
-                    if not other.pinned:
+                    if not other.pinned and overlap >= 300:   # longtemps en même temps (pas un simple palier)
                         other.excluded.add(other.gid)
                         other.gid = None
                         fixed += 1
@@ -2049,7 +2051,44 @@ class Coordinator:
             if e.pinned and e.id not in self.doubts and e.gid and self.groups.get(e.gid, {}).get("name") and not self._on_plug(e.gid):
                 examples.setdefault(e.gid, []).append(e.f)
         engine.assign(self.evs, self.cents, examples, {gid: self.cat_of(gid) or gid for gid in examples})
+        self._session_fill()
         self._recompute()
+
+    def _session_fill(self) -> int:
+        """Une cuisson aux plaques : on monte, on baisse, on coupe, on relance… Chaque morceau a sa puissance, et certains
+        ne ressemblent à rien tout seuls. Un morceau sans nom, à moins de SESSION_GAP_S d'un appareil à puissance variable
+        (plaques…), et dont la puissance reste dans ce que fait cet appareil, est rangé « probable » avec lui.
+        Rien de confirmé n'est changé ; un appareil sur une prise n'est pas concerné."""
+        ps = {}
+        for e in self.evs:
+            if e.gid and e.pinned and e.id not in self.doubts and not self._on_plug(e.gid):
+                ps.setdefault(e.gid, []).append(e.f["P"])
+        var = {}
+        for gid, v in ps.items():
+            if len(v) >= 4:
+                m = sum(v) / len(v)
+                sd = (sum((p - m) ** 2 for p in v) / len(v)) ** 0.5
+                if m and sd / m > 0.25:                  # ses utilisations confirmées varient beaucoup en puissance
+                    var[gid] = (min(v), max(v))
+        if not var:
+            return 0
+        anchors = [e for e in self.evs if e.gid in var]
+        n = 0
+        for e in self.evs:
+            if e.gid or e.pinned or e.id in self.doubts:
+                continue
+            r = self.rows[e.id]
+            cand = set()
+            for a in anchors:
+                ra = self.rows[a.id]
+                gap = max(ra["start"] - r["end"], r["start"] - ra["end"], 0)
+                lo, hi = var[a.gid]
+                if gap <= SESSION_GAP_S and a.gid not in e.excluded and 0.6 * lo <= e.f["P"] <= 1.25 * hi:
+                    cand.add(a.gid)
+            if len(cand) == 1:                           # un seul appareil possible autour : sinon, pas de nom
+                e.gid, e.probable = cand.pop(), True
+                n += 1
+        return n
         horizon = time.time() - EVENTS_SENT_DAYS * 86400
         free = [e for e in self.evs if e.gid is None and not e.pinned and self.rows[e.id]["start"] > horizon]
         for cl in engine.dbscan(free):
