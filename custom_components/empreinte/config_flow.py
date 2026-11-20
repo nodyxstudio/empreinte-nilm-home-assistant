@@ -7,7 +7,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .const import (CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SOLAR_KWC,
+from .const import (CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SOLAR_KWC, CONF_SOLAR_TILT, CONF_SOLAR_AZIMUTH, CONF_SOLAR_SELL, CONF_SOLAR_PVGIS,
                     CONF_POWER_ENTITY, CONF_SHARED, DOMAIN)
 
 # Mots qui trahissent le capteur de toute la maison (compteur Linky, Shelly EM, Lixee, Tic…)
@@ -49,6 +49,13 @@ def _options_schema(cur: dict) -> vol.Schema:
                                           mode=selector.NumberSelectorMode.BOX)),
         opt(CONF_SOLAR_KWC, 0): selector.NumberSelector(
             selector.NumberSelectorConfig(min=0, max=36, step=0.1, unit_of_measurement="kWc", mode=selector.NumberSelectorMode.BOX)),
+        opt(CONF_SOLAR_TILT, 30): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, max=90, step=1, unit_of_measurement="°", mode=selector.NumberSelectorMode.BOX)),
+        opt(CONF_SOLAR_AZIMUTH, 0): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=-180, max=180, step=5, unit_of_measurement="°", mode=selector.NumberSelectorMode.BOX)),
+        opt(CONF_SOLAR_SELL, 0): selector.NumberSelector(
+            selector.NumberSelectorConfig(min=0, max=1, step=0.001, unit_of_measurement="€/kWh", mode=selector.NumberSelectorMode.BOX)),
+        opt(CONF_SOLAR_PVGIS, False): selector.BooleanSelector(),
         opt(CONF_EXTRA_LINES, []): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor", device_class="energy", multiple=True)),
     })

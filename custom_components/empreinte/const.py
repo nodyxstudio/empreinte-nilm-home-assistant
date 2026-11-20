@@ -9,6 +9,10 @@ CONF_CLIMATE = "climate_entity"           # la clim / pompe à chaleur (son ther
 CONF_CLIMATE_ENERGY = "climate_energy"    # … et son compteur d'énergie (kWh), s'il existe
 CONF_FRIDGE_KWH = "fridge_kwh_year"       # le frigo : sa consommation annuelle (étiquette énergie), 0 = pas estimé
 CONF_SOLAR_KWC = "solar_kwc"              # panneaux solaires (installés ou en projet) : puissance en kWc, 0 = aucun
+CONF_SOLAR_TILT = "solar_tilt"            # … leur inclinaison (°, 30 = toit classique)
+CONF_SOLAR_AZIMUTH = "solar_azimuth"      # … leur orientation (° depuis le sud : -90 est, 0 sud, 90 ouest)
+CONF_SOLAR_SELL = "solar_sell"            # … le prix de revente du surplus (€/kWh)
+CONF_SOLAR_PVGIS = "solar_pvgis"          # … utiliser PVGIS (envoie la position arrondie à ~1 km à la Commission européenne)
 CONF_SHARED = "shared_plugs"             # prises partagées : [{"entity": prise, "names": [appareils branchés dessus]}]
 CONF_EXTRA_LINES = "extra_lines"          # autres compteurs d'énergie estimés (Powercalc…) à retirer du « non identifié »
 

@@ -18,8 +18,9 @@ from homeassistant.util import dt as dt_util
 
 from . import engine
 from .engine import engine_median
-from .const import (APPLIANCE_TIPS, CLIM_LAG_KWH, PROGRAMME_GAP_S, TIP_IDS, CLIM_MAX_W, VEILLE_NAME, HYP_MIN_DAYS, HYP_MIN_N, HYP_MIN_SCORE, AUTO_NAME_COHERENCE, AUTO_NAME_DAYS, AUTO_NAME_MARGIN, AUTO_NAME_MIN, AUTO_NAME_SCORE, BACKFILL_DAYS, CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SHARED, CONF_SOLAR_KWC, CONF_POWER_ENTITY, DATA_DIR, DB_FILE, DOMAIN,
+from .const import (APPLIANCE_TIPS, CLIM_LAG_KWH, PROGRAMME_GAP_S, TIP_IDS, CLIM_MAX_W, VEILLE_NAME, HYP_MIN_DAYS, HYP_MIN_N, HYP_MIN_SCORE, AUTO_NAME_COHERENCE, AUTO_NAME_DAYS, AUTO_NAME_MARGIN, AUTO_NAME_MIN, AUTO_NAME_SCORE, BACKFILL_DAYS, CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SHARED, CONF_SOLAR_KWC, CONF_SOLAR_TILT, CONF_SOLAR_AZIMUTH, CONF_SOLAR_SELL, CONF_SOLAR_PVGIS, CONF_POWER_ENTITY, DATA_DIR, DB_FILE, DOMAIN,
                     EVENTS_SENT_DAYS, PROCESS_EVERY_S, SAMPLES_KEEP_DAYS)
+from . import solar
 from .shared import ON_W as SHARED_ON_W, SharedPlugs
 from .store import Store
 
@@ -34,7 +35,8 @@ PROFILE_MAX_POINTS = 120
 # Tarifs réglementés (TRV, février 2025, €/kWh TTC) : seuls leurs rapports comptent (appliqués à votre prix du kWh)
 TRV_BASE, TRV_HP, TRV_HC = 0.2016, 0.2146, 0.1696
 TRV_TEMPO = [(300, 0.1552, 0.1288), (43, 0.1792, 0.1447), (22, 0.6586, 0.1518)]   # (jours, HP, HC) bleu, blanc, rouge
-SOLAR_SELL = 0.04     # €/kWh : surplus revendu (obligation d'achat, petites installations), à titre indicatif
+PVGIS_URL = "https://re.jrc.ec.europa.eu/api/v5_3/seriescalc"
+PVGIS_FROM, PVGIS_TO = 2016, 2023    # années d'ensoleillement mesuré demandées (si PVGIS les a)
 SESSION_GAP_S = 900   # un morceau à moins de 15 min d'une séance (plaques…) peut en faire partie
 RESEGMENT_KEY = "resegment_v7"   # à changer quand la façon de mesurer change : tout est re-mesuré
 
@@ -174,6 +176,12 @@ class Coordinator:
         self.fridge_kwh = float(opts.get(CONF_FRIDGE_KWH) or 0)
         self.extra_ids: list[str] = list(opts.get(CONF_EXTRA_LINES) or [])
         self.solar_kwc = float(opts.get(CONF_SOLAR_KWC) or 0)
+        self.solar_tilt = float(opts.get(CONF_SOLAR_TILT, 30) or 0)
+        self.solar_azimuth = float(opts.get(CONF_SOLAR_AZIMUTH, 0) or 0)
+        self.solar_sell = float(opts.get(CONF_SOLAR_SELL, 0) or 0)
+        self.solar_pvgis = bool(opts.get(CONF_SOLAR_PVGIS, False))
+        self._pv: dict | None = None         # production PVGIS (voir solar.py), gardée dans la base
+        self._pv_try = 0.0
         self.shared_cfg: list[dict] = [p for p in (opts.get(CONF_SHARED) or []) if p.get("entity")]
         self.shared = SharedPlugs(self.shared_cfg)
         self.store: Store | None = None
@@ -272,6 +280,7 @@ class Coordinator:
         if not self.store.get_meta(RESEGMENT_KEY):
             self._resegment()
         self._renum = self.store.get_meta("renumber", [])
+        self._pv = self.store.get_meta("pvgis", None)
         self._sub_since = self.store.get_meta("sub_since", 0) or self._sub_since
         if not self.store.get_meta("split_v1"):
             self._split_old()
@@ -478,6 +487,7 @@ class Coordinator:
                 _LOGGER.exception("Empreinte : erreur pendant l'analyse")
                 self.last_error = str(err)
         await self.async_shared()
+        await self.async_pvgis()
         self.ensure_entities()
         self.push_entities()
         await self.async_sync_energy()
@@ -878,8 +888,61 @@ class Coordinator:
         self.ranking["nuit"] = self._night(H, label, now.timestamp())
         self.ranking["semaine"] = self._week(H, label, house, now.timestamp(), price)
         self.ranking["tarifs"] = self._tariffs(H.get(house, []), price) if house else None
-        self.ranking["solaire"] = self._solar(self.solar_kwc, getattr(getattr(self.hass, "config", None), "latitude", 46.0),
-                                              heures, price)
+        self.ranking["solaire"] = await self._solar_now(rec, statistics_during_period, house, price, heures, now)
+
+    def _pv_key(self) -> str:
+        cfg = getattr(self.hass, "config", None)
+        return (f"{round(getattr(cfg, 'latitude', 0), 2)},{round(getattr(cfg, 'longitude', 0), 2)},"
+                f"{self.solar_tilt:g},{self.solar_azimuth:g}")
+
+    async def _solar_now(self, rec, stats, house, price, heures, now):
+        """Les panneaux solaires : avec PVGIS, heure par heure sur la vraie consommation de l'année écoulée ;
+        sinon, une estimation à partir de la latitude."""
+        if not self.solar_kwc:
+            return None
+        if self._pv and self._pv.get("key") == self._pv_key() and house:
+            try:
+                rows = (await rec.async_add_executor_job(stats, self.hass, dt_util.utc_from_timestamp(now.timestamp() - 365 * 86400),
+                                                         None, {house}, "hour", None, {"change"})).get(house) or []
+            except Exception:  # une statistique absente ne doit rien bloquer
+                rows = []
+            cons = [(dt_util.as_local(dt_util.utc_from_timestamp(_ts(x["start"]))).replace(tzinfo=None), max(x.get("change") or 0, 0))
+                    for x in rows]
+            return await self.hass.async_add_executor_job(solar.simulate, self._pv, self.solar_kwc, cons, price, self.solar_sell,
+                                                          dt_util.now().date())
+        return self._solar(self.solar_kwc, getattr(getattr(self.hass, "config", None), "latitude", 46.0), heures, price,
+                           self.solar_sell)
+
+    async def async_pvgis(self):
+        """Une seule fois (puis à chaque changement d'inclinaison ou d'orientation) : la production heure par heure de
+        1 kWc chez vous, sur plusieurs années, depuis PVGIS. Seulement si l'utilisateur l'a demandé dans les réglages."""
+        if not (self.solar_kwc and self.solar_pvgis) or (self._pv and self._pv.get("key") == self._pv_key()):
+            return
+        if time.time() - self._pv_try < 6 * 3600:
+            return                                   # échec récent : on réessaiera plus tard
+        self._pv_try = time.time()
+        from homeassistant.helpers.aiohttp_client import async_get_clientsession
+        cfg = self.hass.config
+        base = {"lat": round(cfg.latitude, 2), "lon": round(cfg.longitude, 2), "peakpower": 1, "loss": 14,
+                "angle": self.solar_tilt, "aspect": self.solar_azimuth, "pvcalculation": 1, "outputformat": "json"}
+        session = async_get_clientsession(self.hass)
+        try:
+            raw = None
+            for extra in ({"startyear": PVGIS_FROM, "endyear": PVGIS_TO}, {}):
+                async with session.get(PVGIS_URL, params={**base, **extra}, timeout=120) as resp:
+                    if resp.status == 200:
+                        raw = await resp.read()
+                        break
+            if raw is None:
+                raise ValueError("PVGIS ne répond pas")
+            pv = await self.hass.async_add_executor_job(solar.parse_pvgis, raw, cfg.time_zone)
+            pv["key"] = self._pv_key()
+            await self.hass.async_add_executor_job(self.store.set_meta, "pvgis", pv)
+            self._pv = pv
+            self.ranking["t"] = 0                    # le classement (et le solaire) recalculés tout de suite
+            _LOGGER.info("Empreinte : production solaire PVGIS reçue (%s années)", len(pv["years"]))
+        except Exception as err:  # pas de réseau, PVGIS indisponible : l'estimation locale reste affichée
+            _LOGGER.warning("Empreinte : PVGIS indisponible (%s), estimation locale en attendant", err)
 
     @staticmethod
     def _night(H, label, now) -> list:
@@ -932,7 +995,7 @@ class Coordinator:
                 "base": round(base), "hphc": round(hphc), "tempo": round(tempo), "jours": round(days)}
 
     @staticmethod
-    def _solar(kwc, lat, heures, price) -> dict | None:
+    def _solar(kwc, lat, heures, price, sell=0.0) -> dict | None:
         """Panneaux solaires : production estimée (selon la latitude), ce que la maison en consommerait directement
         (heure par heure, d'après sa consommation moyenne du mois), le surplus revendu et l'économie par an."""
         if not kwc or not heures:
@@ -961,7 +1024,8 @@ class Coordinator:
         return {"kwc": kwc, "production_kwh": round(yearly), "autoconso_kwh": round(auto), "surplus_kwh": round(surplus),
                 "taux_autoconso": round(auto / yearly * 100) if yearly else 0,
                 "couverture": round(auto / (sum(H) * 365 / 1000) * 100) if sum(H) else 0,
-                "eco_eur": round(auto * price), "vente_eur": round(surplus * SOLAR_SELL), "heures_mois": curve}
+                "eco_eur": round(auto * price), "vente_eur": round(surplus * sell), "gain_eur": round(auto * price + surplus * sell),
+                "heures_mois": curve, "source": "estimation locale (latitude)"}
 
     async def _async_advice(self, devs, price, house):
         """Les économies possibles, calculées sur la vraie consommation de la maison, et ce mois comparé au précédent.
