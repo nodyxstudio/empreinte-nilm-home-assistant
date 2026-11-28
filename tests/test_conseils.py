@@ -30,7 +30,11 @@ CHANGE = {}                                  # (sid, mois) -> kWh
 
 
 def stat(hass, start, end, sid, types_, units):
-    key = "avant" if end is not None else ("30j" if start.timestamp() < time.time() - 20 * 86400 else "mois")
+    # le début du mois (1er à minuit) ou les 30 derniers jours : reconnus par leur date, pas par leur ancienneté
+    # (après le 20 du mois, le 1er est lui aussi à plus de 20 jours)
+    import datetime as _dt
+    debut_mois = _dt.datetime.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0).timestamp()
+    key = "avant" if end is not None else ("mois" if abs(start.timestamp() - debut_mois) <= 14 * 3600 else "30j")
     return {"change": CHANGE.get((sid, key), 0)}
 
 

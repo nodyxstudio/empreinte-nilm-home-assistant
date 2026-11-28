@@ -106,6 +106,31 @@ def test_lent_et_faible_ignore():
     assert not found, found
 
 
+def test_suivi_pas_rallume_par_la_prise():
+    """Lave-vaisselle suivi (1680 W, chauffé puis en pause) ; pendant sa pause, la résistance du lave-linge
+    (sur une prise qui signale l'arrêt 9 s après le compteur) chauffe 1 min : le lave-vaisselle ne se rallume pas."""
+    ts = courbe(3600, step=1)
+    ps, subs = [], []
+    for t in ts:
+        dt = t - T0
+        vaisselle = 1680 if 60 <= dt < 780 else 0
+        lave = 1750 if 1800 <= dt < 1864 else 0
+        lu = 1750 if 1802 <= dt < 1873 else 0
+        ps.append(FOND + vaisselle + lave)
+        subs.append(lu)
+    raw = [p - s for p, s in zip(ps, subs)]
+    al = E.realign(ts, ps, subs)
+    brut, corrige = [], []
+    for now in range(1874, 1990, 2):            # la minute qui suit, une fois la prise à jour
+        k = now + 1
+        if E.track(ts[:k], raw[:k], T0 + 60, 1680, T0 + now, 10 ** 9)["on"]:
+            brut.append(now)
+        if E.track(ts[:k], al[:k], T0 + 60, 1680, T0 + now, 10 ** 9)["on"]:
+            corrige.append(now)
+    assert brut, "sans correction le faux rallumage devrait apparaître (sinon le test ne prouve rien)"
+    assert not corrige, f"lave-vaisselle rallumé à tort à {corrige}"
+
+
 def _lave_linge_en_retard():
     """Compteur et prise d'un lave-linge dont la résistance se coupe 20 s ; la prise le signale 8 s après."""
     rows = []

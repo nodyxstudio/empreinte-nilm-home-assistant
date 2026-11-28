@@ -29,6 +29,37 @@ class RunningSensor(ApplianceEntity, BinarySensorEntity):
         return self.coord.live_for(self.gid) is not None
 
 
+class ProgramRunning(ApplianceEntity, BinarySensorEntity):
+    """Programme en cours (lave-vaisselle, four, plaques…) : allumé du démarrage reconnu jusqu'à la fin du programme,
+    pauses entre deux chauffes comprises (là où « en marche » s'éteint dès que la résistance se coupe)."""
+    _suffix = "programme"
+    _label = "programme en cours"
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+
+    def __init__(self, coord, gid):
+        super().__init__(coord, gid, "binary_sensor")
+        self.entity_id = f"binary_sensor.empreinte_programme_{slug(coord.groups[gid]['name'])}"
+
+    @property
+    def is_on(self):
+        return self.coord.program_for(self.gid) is not None
+
+    @property
+    def extra_state_attributes(self):
+        tr = self.coord.program_for(self.gid)
+        if not tr:
+            return {}
+        loc = dt_util.as_local(dt_util.utc_from_timestamp(tr["at"]))
+        kwh = (tr.get("on_s") or 0) * tr["p"] / 3_600_000
+        price = self.coord.ranking.get("prix")
+        out = {"debut": f"{loc.hour} h {loc.minute:02d}", "chauffe": bool(tr["on"]), "minutes": round((time.time() - tr["at"]) / 60),
+               "kwh": round(kwh, 2), "eur": round(kwh * price, 2) if price else None}
+        if tr.get("planned_end"):
+            end = dt_util.as_local(dt_util.utc_from_timestamp(tr["planned_end"]))
+            out["fin_prevue"] = f"{end.hour} h {end.minute:02d}"
+        return out
+
+
 class SharedRunning(BinarySensorEntity):
     """En marche, pour un appareil d'une prise partagée (dès qu'on sait lequel des appareils tourne)."""
     _attr_should_poll = False

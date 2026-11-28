@@ -32,6 +32,24 @@ class PowerSensor(ApplianceEntity, SensorEntity):
         return round(o["power"]) if o and not o["off_since"] else 0
 
 
+class ProgramPower(ApplianceEntity, SensorEntity):
+    """Puissance de l'appareil pendant son programme : celle de sa chauffe quand elle tourne, 0 pendant ses pauses."""
+    _suffix = "programme_puissance"
+    _label = "puissance du programme"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    def __init__(self, coord, gid):
+        super().__init__(coord, gid, "sensor")
+        self.entity_id = f"sensor.empreinte_programme_{slug(coord.groups[gid]['name'])}_puissance"
+
+    @property
+    def native_value(self):
+        tr = self.coord.program_for(self.gid)
+        return round(tr["p"]) if tr and tr["on"] else 0
+
+
 class EnergySensor(ApplianceEntity, SensorEntity):
     """Ajoutée à la fin de chaque utilisation (compatible tableau de bord Énergie)."""
     _suffix = "energie"

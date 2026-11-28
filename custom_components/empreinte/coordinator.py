@@ -1481,7 +1481,19 @@ class Coordinator:
     @staticmethod
     def _pause_max(name: str) -> float:
         """Pause la plus longue avant de considérer l'appareil éteint : longue pour ceux qui chauffent en plusieurs fois."""
-        return 75 * 60 if re.search(r"vaisselle|linge|s[eè]che", name or "", re.I) else 10 * 60
+        # lave-vaisselle : sa 2e chauffe peut venir environ 1 h 30 après la 1re (lavage puis rinçage chaud)
+        if re.search(r"vaisselle", name or "", re.I):
+            return 105 * 60
+        return 75 * 60 if re.search(r"linge|s[eè]che", name or "", re.I) else 10 * 60
+
+    def _pause_now(self, tr) -> float:
+        """Pause admise maintenant pour ce suivi : celle de l'appareil (un suivi commencé avant une mise à jour garde
+        au moins la nouvelle valeur). Un lave-vaisselle qui a déjà fait ses 2 chauffes finit par son séchage, sans
+        chauffer : 20 min sans rien et c'est fini (sinon sa carte resterait affichée 1 h 45 de trop)."""
+        p = max(tr["pause_max"], self._pause_max(tr["name"]))
+        if re.search(r"vaisselle", tr["name"] or "", re.I) and len(tr.get("ivs") or []) >= 2:
+            p = 20 * 60
+        return p
 
     def _used_minutes(self, name):
         """Durées déjà choisies et durées réellement mesurées pour cet appareil (pour les proposer)."""
@@ -1559,7 +1571,9 @@ class Coordinator:
             known = [c["P"] for gid, c in self.cents.items()
                      if self.groups.get(gid, {}).get("name") and self.groups[gid]["name"] != tr["name"]]
             ts = [r[0] for r in rows]
-            ps = [r[1] - r[2] for r in rows]
+            # prises et compteur recalés : une prise qui signale l'arrêt de sa résistance quelques secondes après le
+            # compteur ferait un creux puis un saut de sa taille, pris pour l'appareil suivi qui se rallume
+            ps = engine.realign(ts, [r[1] for r in rows], [r[2] for r in rows])
             cut = next((a for a, b in engine.cuts(ts) if b > tr["at"]), None)
             if cut is not None:
                 # coupure de courant pendant le suivi : il s'arrête là ; ce qui reprend après est une autre histoire
@@ -1575,7 +1589,7 @@ class Coordinator:
                 res = engine.track(ts, ps, tr["at"], tr["p"], now, 10 ** 9, max_s=planned - tr["at"] + 3600, known=known)
             else:
                 # après la fin prévue : il est fini dès qu'il est à l'arrêt depuis 5 min
-                pause = min(tr["pause_max"], 300) if planned else tr["pause_max"]
+                pause = min(self._pause_now(tr), 300) if planned else self._pause_now(tr)
                 res = engine.track(ts, ps, tr["at"], tr["p"], now, pause,
                                    max_s=max(engine.TRACK_MAX_S, (planned or 0) - tr["at"] + 3600), known=known)
             ivs = res["intervals"]
@@ -1807,6 +1821,11 @@ class Coordinator:
         _LOGGER.info("Empreinte : %s kWh %s « %s » dans le tableau Énergie (ajout de %s)", x["kwh"],
                      "remis dans" if back else "retirés de", x["name"],
                      dt_util.as_local(dt_util.utc_from_timestamp(x["t"])).strftime("%d/%m %H:%M"))
+
+    def program_for(self, gid):
+        """Le suivi en cours de cet appareil (programme démarré et pas encore fini), sinon None."""
+        name = self.groups.get(gid, {}).get("name")
+        return next((t for t in self.tracks if name and t["name"] == name), None)
 
     def cat_power(self, cid) -> float:
         """Puissance d'une catégorie en ce moment : ses appareils suivis qui chauffent, plus ses capteurs validés."""
@@ -2837,6 +2856,20 @@ class Coordinator:
                 continue
             ents = [RunningSensor(self, gid), PowerSensor(self, gid), EnergySensor(self, gid)]
             self.entities[gid] = ents
+            self.add_entities["binary_sensor"]([ents[0]])
+            self.add_entities["sensor"](ents[1:])
+        # programme en cours des appareils reconnus sur le compteur et rangés dans une catégorie suivie (lave-vaisselle,
+        # four, plaques) : leur carte peut rester affichée pendant tout le programme, pauses comprises
+        from .binary_sensor import ProgramRunning
+        from .sensor import ProgramPower
+        for gid, g in self.groups.items():
+            key = "prog:" + gid
+            if key in self.entities or not g.get("name") or gid not in self.cents:
+                continue
+            if not self._cat(self.cat_of(gid)).get("dash"):
+                continue
+            ents = [ProgramRunning(self, gid), ProgramPower(self, gid)]
+            self.entities[key] = ents
             self.add_entities["binary_sensor"]([ents[0]])
             self.add_entities["sensor"](ents[1:])
         from .sensor import SharedEnergy, SharedPower

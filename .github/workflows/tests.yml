@@ -39,6 +39,7 @@ jobs:
           python tests/test_classement_zero.py
           python tests/test_lignes_orphelines.py
           python tests/test_veilles.py
+          python tests/test_programme.py
           node tests/test_habits.mjs
       - name: Suivi d'appareils
         run: python tests/test_tracking.py
