@@ -1,5 +1,17 @@
 # Nouveautés
 
+## 1.4.0
+
+- **Programme en cours** (lave-vaisselle, four, plaques… reconnus sur le compteur) : `binary_sensor.empreinte_programme_<appareil>` reste allumé du démarrage à la fin du programme, **pauses entre deux chauffes comprises** (« en marche » s'éteint dès que la résistance se coupe). Il donne l'heure de début, la durée, les kWh, le prix et la fin prévue ; `sensor.empreinte_programme_<appareil>_puissance` donne la puissance de la chauffe (0 pendant les pauses).
+- Lave-vaisselle : la longue pause entre le lavage et le rinçage chaud (jusqu'à environ 1 h 30) ne coupe plus le programme en deux ; une fois ses deux chauffes faites, il est fini après 20 min sans rien (séchage).
+- Prises partagées : la **fin prévue** du programme (`fin_prevue`), d'après la durée habituelle des derniers programmes de cet appareil.
+- **La nuit** : ce qui consommait la nuit dernière entre 1 h et 5 h (attribut `nuit` du classement).
+- **La semaine** : ces 7 derniers jours contre les 7 d'avant, pour chaque ligne et pour la maison, et ce qui a le plus augmenté (attribut `semaine`).
+- **Simulateur de contrat** : ce que coûterait la même consommation en Heures creuses ou en Tempo, sur un an (attribut `tarifs`).
+- **Panneaux solaires** (réglages, installés ou en projet) : puissance en kWc, inclinaison, orientation et prix de revente. Empreinte estime la production sur un an, ce que la maison en consommerait directement, le surplus et l'économie (attribut `solaire`). Option **PVGIS** : production heure par heure sur plusieurs années d'ensoleillement mesuré, confrontée à la vraie consommation de la maison (envoie une seule fois la position, arrondie à environ 1 km, à la Commission européenne).
+- Plaques de cuisson : une cuisson qui monte, baisse, coupe et relance reste **une seule séance** (les morceaux sans nom au milieu la rejoignent). La règle « pas deux fois à la fois » ne s'applique plus qu'aux longs chevauchements.
+- Prises et compteur recalés aussi pendant le suivi d'un appareil : une prise qui signale l'arrêt de sa résistance quelques secondes après le compteur ne fait plus « rallumer » l'appareil suivi.
+
 ## 1.3.0
 
 - **Prises partagées, en direct** : dès que la prise démarre, Empreinte la relit tout de suite et donne une première idée (« Lave-linge ? »), puis devient sûr dès qu'il voit la chauffe (un sèche-linge chauffe tout de suite, un lave-linge tourne d'abord sans chauffer). Le capteur « en marche » donne la certitude, l'heure de début, les kWh et le **prix depuis le début** du programme.
