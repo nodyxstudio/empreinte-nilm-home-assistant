@@ -1962,7 +1962,8 @@ class Coordinator:
     def _pending_for(self, start, power):
         for p in self.pending:
             if p.get("at") and abs(p["at"] - start) <= 120 and abs((p.get("p") or 1) - power) / max(p.get("p") or 1, power) <= 0.35:
-                return {"name": ("peut-être " if p.get("maybe") else "") + p["name"], "t": p["t"]}
+                return {"name": ("peut-être " if p.get("maybe") else "") + p["name"], "t": p["t"],
+                        "label": p["name"], "maybe": bool(p.get("maybe"))}
         return None
 
     def _parts(self, e, min_edge=None) -> list[dict]:
@@ -2360,6 +2361,7 @@ class Coordinator:
             "coherence": round(sum(sims) / len(sims), 3) if sims else 0,
             "shapes": shapes, "hours": hours,
             "guesses": [[self.label(k), p] for k, p in gs[:3]],
+            "guess_kinds": [k if k in engine.KINDS else None for k, _ in gs[:3]],
         }
 
     def _auto_name(self, g, gs):

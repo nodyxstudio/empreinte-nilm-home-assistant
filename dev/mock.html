@@ -4,12 +4,32 @@
 <body>
 <script type="module">
 // Banc de test sans Home Assistant. Données : dev/demo_data.js (maison imaginaire, ?demo) ou dev/mock_data.js
-// (facultatif, non suivi par git). ?page=appareils ouvre directement une page.
+// (facultatif, non suivi par git). &page=appareils ouvre une page, &lang=en affiche le panneau en anglais.
 const q = new URLSearchParams(location.search);
+const language = q.get("lang") || "fr";
+const version = "?v=mock" + Date.now();
 await new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = q.has("demo") ? "demo_data.js" : "mock_data.js"; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
 if (q.get("theme")) try { localStorage.setItem("empreinte-theme", q.get("theme")); } catch (e) { }
 // Les actions de catégorie sont imitées ici pour voir l'affichage ; rien n'est envoyé nulle part.
 const S = window.MOCK_STATE;
+// Seuls les noms inventés de la démo sont traduits, jamais ceux d'une capture réelle.
+if (q.has("demo")) {
+  const { createLocale } = await import("../custom_components/empreinte/frontend/localization.js" + version);
+  const { translate } = createLocale(language);
+  for (const group of S.groups) {
+    group.name = translate(group.name);
+    group.proof.guesses = group.proof.guesses.map(([name, score]) => [translate(name), score]);
+  }
+  for (const category of S.status.categories) category.name = translate(category.name);
+  for (const plug of S.status.shared) {
+    plug.name = translate(plug.name);
+    for (const app of plug.apps) app.name = translate(app.name);
+    for (const run of plug.runs) {
+      run.name = translate(run.name);
+      run.guess = translate(run.guess);
+    }
+  }
+}
 const cat = cid => S.status.categories.find(c => c.id === cid);
 const actions = {
   cat_create: m => S.status.categories.push({ id: "c" + Date.now(), name: m.name, dash: false, since: null, total: 0, power: 0 }),
@@ -25,8 +45,8 @@ const callWS = async m => {
   if (m.type === "get_states") return [];
   return null;
 };
-const hass = { callWS, themes: { darkMode: matchMedia("(prefers-color-scheme: dark)").matches }, states: {} };
-await import("../custom_components/empreinte/frontend/empreinte-panel.js?v=mock" + Date.now());
+const hass = { callWS, language, themes: { darkMode: matchMedia("(prefers-color-scheme: dark)").matches }, states: {} };
+await import("../custom_components/empreinte/frontend/empreinte-panel.js" + version);
 const el = document.createElement("empreinte-panel");
 document.body.appendChild(el);
 el.hass = hass;

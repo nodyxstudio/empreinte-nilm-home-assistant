@@ -33,7 +33,9 @@ Pour voir l'interface sans Home Assistant : servez le dépôt en local (`python 
 
 ## Traduire le panneau
 
-Les textes du panneau sont dans `custom_components/empreinte/frontend/app.js`. Une traduction anglaise est la plus attendue : ouvrez d'abord une discussion pour s'organiser.
+Les messages français dans `custom_components/empreinte/frontend/` servent de clés et de texte de repli. Quand un message change, adaptez aussi sa traduction dans `frontend/en.js` et conservez les paramètres `{0}`, `{1}`, etc. Ne traduisez pas les identifiants internes ni les noms enregistrés. Pour prévisualiser l'anglais : `dev/mock.html?demo&lang=en`.
+
+Pour proposer une autre langue, ouvrez d'abord une discussion pour s'organiser.
 
 ## Contact
 

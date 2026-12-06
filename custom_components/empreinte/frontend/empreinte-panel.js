@@ -2,17 +2,17 @@
 // HA le charge dans une iframe (embed_iframe) : la page entière est à nous.
 const V = new URL(import.meta.url).search;
 
-const MARKUP = `
+const markup = translate => `
 <div class="app">
   <aside class="side">
-    <div class="brand"><div class="brand-mark" id="logo1"></div><div><b>Empreinte</b><span>Détection d'appareils</span></div></div>
+    <div class="brand"><div class="brand-mark" id="logo1"></div><div><b>Empreinte</b><span>${translate("Détection d'appareils")}</span></div></div>
     <nav class="nav" id="nav"></nav>
     <div class="status" id="status"></div>
-    <div class="side-foot"><span id="home"></span><div style="display:flex;gap:4px"><button class="icon-btn" id="help1" title="Comment ça marche"></button><button class="icon-btn" id="theme" title="Thème"></button></div></div>
+    <div class="side-foot"><span id="home"></span><div style="display:flex;gap:4px"><button class="icon-btn" id="help1" title="${translate("Comment ça marche")}"></button><button class="icon-btn" id="theme" title="${translate("Thème")}"></button></div></div>
   </aside>
   <main>
-    <div class="mtop"><div style="display:flex;align-items:center;gap:6px"><button class="icon-btn menu-btn" id="hamenu" title="Menu Home Assistant"></button><div class="brand" style="padding:0"><div class="brand-mark" id="logo2"></div><div><b>Empreinte</b><span id="mstat"></span></div></div></div><div style="display:flex;gap:4px"><button class="icon-btn" id="help2" title="Comment ça marche"></button><button class="icon-btn" id="theme2" title="Thème"></button></div></div>
-    <div id="view"><div class="loading"><div class="spin"></div>Chargement…</div></div>
+    <div class="mtop"><div style="display:flex;align-items:center;gap:6px"><button class="icon-btn menu-btn" id="hamenu" title="${translate("Menu Home Assistant")}"></button><div class="brand" style="padding:0"><div class="brand-mark" id="logo2"></div><div><b>Empreinte</b><span id="mstat"></span></div></div></div><div style="display:flex;gap:4px"><button class="icon-btn" id="help2" title="${translate("Comment ça marche")}"></button><button class="icon-btn" id="theme2" title="${translate("Thème")}"></button></div></div>
+    <div id="view"><div class="loading"><div class="spin"></div>${translate("Chargement…")}</div></div>
   </main>
 </div>
 <nav class="tabbar" id="tabbar"></nav>
@@ -38,10 +38,13 @@ class EmpreintePanel extends HTMLElement {
     meta.name = "viewport"; meta.content = "width=device-width, initial-scale=1, viewport-fit=cover";
     document.head.appendChild(meta);
     document.body.style.margin = "0";
-    this.innerHTML = MARKUP;
-    this.querySelector("#home").textContent = (this._hass && this._hass.config && this._hass.config.location_name) || "Ma maison";
+    const { createLocale } = await import(new URL("localization.js" + V, import.meta.url).href);
+    const localization = createLocale(this._hass.language);
+    document.documentElement.lang = localization.language;
+    this.innerHTML = markup(localization.translate);
+    this.querySelector("#home").textContent = this._hass.config?.location_name || localization.translate("Ma maison");
     const mod = await import(new URL("app.js" + V, import.meta.url).href);
-    this._app = mod.start(this._hass);
+    this._app = mod.start(this._hass, localization);
   }
 }
 customElements.define("empreinte-panel", EmpreintePanel);
