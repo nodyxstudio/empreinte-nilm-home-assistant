@@ -31,11 +31,19 @@ Pour voir l'interface sans Home Assistant : servez le dépôt en local (`python 
 2. Les tests passent (ils tournent aussi tout seuls sur GitHub).
 3. Une description claire de ce qui change pour l'utilisateur.
 
-## Traduire le panneau
+## Traduire
 
-Les messages français dans `custom_components/empreinte/frontend/` servent de clés et de texte de repli. Quand un message change, adaptez aussi sa traduction dans `frontend/en.js` et conservez les paramètres `{0}`, `{1}`, etc. Ne traduisez pas les identifiants internes ni les noms enregistrés. Pour prévisualiser l'anglais : `dev/mock.html?demo&lang=en`.
+Le texte français sert de clé et de texte de secours. Trois endroits, avec les mêmes clés dans toutes les langues :
 
-Pour proposer une autre langue, ouvrez d'abord une discussion pour s'organiser.
+- `custom_components/empreinte/frontend/<langue>.js` : le panneau ;
+- `custom_components/empreinte/labels.py` : les noms de capteurs, les appareils et les conseils ;
+- `custom_components/empreinte/translations/<langue>.json` : les écrans de réglage.
+
+Gardez les paramètres `{0}`, `{1}`… Un pluriel s'écrit `{0|jour|jours}` : le premier mot si la valeur vaut 1, sinon le second. Ne traduisez pas les identifiants internes.
+
+**Corriger une traduction** : modifiez la phrase et ouvrez une demande de fusion, ou une simple issue avec la phrase et votre proposition. Les relectures par des personnes dont c'est la langue sont les bienvenues.
+
+**Ajouter une langue** : créez les fichiers ci-dessus, ajoutez la langue dans `frontend/localization.js` (`LOCALES`) et `labels.py` (`LANGS`). Les tests signalent chaque phrase oubliée. Pour voir le résultat : `dev/mock.html?demo&lang=de`.
 
 ## Contact
 

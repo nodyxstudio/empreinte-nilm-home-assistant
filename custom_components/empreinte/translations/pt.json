@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Empreinte",
+        "description": "Escolhe o sensor que dá a **potência total da casa** em watts: contador Linky (ZLinky, Lixee, TIC…), Shelly EM, pinça amperimétrica… O Empreinte trabalha só com esta curva; nada sai do teu Home Assistant.",
+        "data": {
+          "power_entity": "Sensor de potência da casa"
+        },
+        "data_description": {
+          "power_entity": "Potência total de toda a casa em tempo real (W), atualizada a cada poucos segundos."
+        }
+      }
+    },
+    "error": {
+      "not_found": "Este sensor não existe ou ainda não está disponível."
+    },
+    "abort": {
+      "already_configured": "O Empreinte já está instalado."
+    }
+  },
+  "options": {
+    "step": {
+      "reglages": {
+        "title": "Definições do Empreinte",
+        "description": "Tudo é opcional. Deixa vazio o que não se aplica à tua casa.",
+        "data": {
+          "measured": "Tomadas inteligentes que já medem um aparelho",
+          "climate_entity": "Ar condicionado / bomba de calor",
+          "climate_energy": "O seu contador de energia",
+          "fridge_kwh_year": "Consumo do frigorífico",
+          "solar_kwc": "Painéis solares (kWp)",
+          "solar_tilt": "Inclinação dos painéis",
+          "solar_azimuth": "Orientação dos painéis",
+          "solar_sell": "Preço de venda do excedente",
+          "solar_pvgis": "Usar o PVGIS (mais preciso)",
+          "extra_lines": "Outros contadores de energia estimados"
+        },
+        "data_description": {
+          "measured": "A sua potência é retirada antes da análise (PC, TV…): estes aparelhos nunca são confundidos com outra coisa.",
+          "climate_entity": "Quando funciona, o compressor faz subir e descer a curva: o Empreinte ignora esses pequenos degraus em vez de inventar aparelhos.",
+          "climate_energy": "O seu próprio contador de kWh, se existir: terá a sua linha no balanço diário.",
+          "fridge_kwh_year": "kWh por ano, na etiqueta energética. Demasiado discreto para se ver na curva, é estimado e retirado do «não identificado». 0 = sem estimativa.",
+          "solar_kwc": "Potência dos teus painéis solares, instalados ou em projeto (por exemplo 3,2). O Empreinte estima a produção anual, o que a casa consumiria diretamente e a poupança. 0 = nenhum.",
+          "solar_tilt": "Em graus (cerca de 30 para um telhado normal, 0 = na horizontal).",
+          "solar_azimuth": "Em graus a partir do sul: 0 = sul, -90 = este, 90 = oeste.",
+          "solar_sell": "Em € por kWh vendido à rede (0 se não o vendes).",
+          "solar_pvgis": "Produção hora a hora com vários anos de sol medido por satélite (Comissão Europeia). Envia uma única vez a posição da casa, arredondada a cerca de 1 km.",
+          "extra_lines": "Por exemplo contadores Powercalc (lâmpadas, router, alarme): retirados do «não identificado» no balanço, nunca adicionados ao painel Energia."
+        }
+      },
+      "init": {
+        "title": "Definições do Empreinte",
+        "menu_options": {
+          "reglages": "Definições (tomadas medidas, ar condicionado, frigorífico, contadores estimados)",
+          "prises": "Tomadas partilhadas por vários aparelhos"
+        }
+      },
+      "prises": {
+        "title": "Tomadas partilhadas",
+        "description": "Uma tomada inteligente que alimenta vários aparelhos **nunca ligados ao mesmo tempo** (por exemplo a máquina de lavar e a de secar roupa). O Empreinte lê a curva da tomada e reconhece qual funcionou.\n\nTomadas já configuradas:\n{current}",
+        "data": {
+          "shared_plug": "Adicionar ou alterar uma tomada",
+          "shared_names": "Os aparelhos ligados a ela",
+          "shared_remove": "Remover estas tomadas"
+        },
+        "data_description": {
+          "shared_plug": "O sensor de potência (W) da tomada inteligente.",
+          "shared_names": "Os seus nomes, separados por vírgulas: «Máquina de lavar roupa, Máquina de secar roupa». As máquinas de lavar roupa, de secar e de lavar louça são reconhecidas desde o início; para os outros, confirma um programa de cada um no painel do Empreinte.",
+          "shared_remove": "Os seus sensores do Empreinte desaparecem do Home Assistant."
+        }
+      }
+    },
+    "error": {
+      "names_needed": "Indica os nomes dos aparelhos ligados à tomada.",
+      "plug_needed": "Escolhe a tomada inteligente.",
+      "house_sensor": "Este é o sensor da casa toda, não uma tomada."
+    }
+  }
+}

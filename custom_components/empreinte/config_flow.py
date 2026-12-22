@@ -7,6 +7,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
+from .labels import language
 from .const import (CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SOLAR_KWC, CONF_SOLAR_TILT, CONF_SOLAR_AZIMUTH, CONF_SOLAR_SELL, CONF_SOLAR_PVGIS,
                     CONF_POWER_ENTITY, CONF_SHARED, DOMAIN)
 
@@ -36,7 +37,7 @@ def _power_selector(multiple=False, classes=_POWER_CLASSES):
     return selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class=list(classes), multiple=multiple))
 
 
-def _options_schema(cur: dict) -> vol.Schema:
+def _options_schema(cur: dict, fr: bool = True) -> vol.Schema:
     def opt(key, default):
         return vol.Optional(key, description={"suggested_value": cur.get(key, default)})
     return vol.Schema({
@@ -45,10 +46,10 @@ def _options_schema(cur: dict) -> vol.Schema:
         opt(CONF_CLIMATE_ENERGY, None): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor", device_class="energy")),
         opt(CONF_FRIDGE_KWH, 0): selector.NumberSelector(
-            selector.NumberSelectorConfig(min=0, max=1000, step=1, unit_of_measurement="kWh/an",
+            selector.NumberSelectorConfig(min=0, max=1000, step=1, unit_of_measurement="kWh/an" if fr else "kWh",
                                           mode=selector.NumberSelectorMode.BOX)),
         opt(CONF_SOLAR_KWC, 0): selector.NumberSelector(
-            selector.NumberSelectorConfig(min=0, max=36, step=0.1, unit_of_measurement="kWc", mode=selector.NumberSelectorMode.BOX)),
+            selector.NumberSelectorConfig(min=0, max=36, step=0.1, unit_of_measurement="kWc" if fr else "kWp", mode=selector.NumberSelectorMode.BOX)),
         opt(CONF_SOLAR_TILT, 30): selector.NumberSelector(
             selector.NumberSelectorConfig(min=0, max=90, step=1, unit_of_measurement="°", mode=selector.NumberSelectorMode.BOX)),
         opt(CONF_SOLAR_AZIMUTH, 0): selector.NumberSelector(
@@ -110,7 +111,7 @@ class EmpreinteOptions(config_entries.OptionsFlow):
         coord = self.hass.data.get(DOMAIN, {}).get("coord")
         cur = dict(self.config_entry.options)
         cur.setdefault(CONF_MEASURED, [m for m in coord.measured if m not in {p["entity"] for p in coord.shared_cfg}] if coord else [])
-        return self.async_show_form(step_id="reglages", data_schema=_options_schema(cur))
+        return self.async_show_form(step_id="reglages", data_schema=_options_schema(cur, language(self) == "fr"))
 
     async def async_step_prises(self, user_input=None):
         plugs = [dict(p) for p in self.config_entry.options.get(CONF_SHARED, [])]

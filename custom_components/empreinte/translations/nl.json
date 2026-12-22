@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Empreinte",
+        "description": "Kies de sensor die het **totale vermogen van het huis** in watt geeft: slimme meter (P1), Shelly EM, stroomtang, Linky (ZLinky, Lixee, TIC…)… Empreinte werkt alleen met deze curve; niets verlaat je Home Assistant.",
+        "data": {
+          "power_entity": "Vermogenssensor van het huis"
+        },
+        "data_description": {
+          "power_entity": "Actueel totaal vermogen van het hele huis (W), elke paar seconden bijgewerkt."
+        }
+      }
+    },
+    "error": {
+      "not_found": "Deze sensor bestaat niet of is nog niet beschikbaar."
+    },
+    "abort": {
+      "already_configured": "Empreinte is al geïnstalleerd."
+    }
+  },
+  "options": {
+    "step": {
+      "reglages": {
+        "title": "Instellingen van Empreinte",
+        "description": "Alles is optioneel. Laat leeg wat niet voor jouw huis geldt.",
+        "data": {
+          "measured": "Slimme stekkers die al een apparaat meten",
+          "climate_entity": "Airconditioning / warmtepomp",
+          "climate_energy": "De energiemeter ervan",
+          "fridge_kwh_year": "Verbruik van de koelkast",
+          "solar_kwc": "Zonnepanelen (kWp)",
+          "solar_tilt": "Helling van de panelen",
+          "solar_azimuth": "Richting van de panelen",
+          "solar_sell": "Terugleververgoeding",
+          "solar_pvgis": "PVGIS gebruiken (nauwkeuriger)",
+          "extra_lines": "Andere geschatte energiemeters"
+        },
+        "data_description": {
+          "measured": "Hun vermogen wordt vóór de analyse afgetrokken (pc, tv…): deze apparaten worden nooit voor iets anders aangezien.",
+          "climate_entity": "Als deze draait, laat de compressor de curve op en neer gaan: Empreinte negeert die kleine stappen in plaats van apparaten te verzinnen.",
+          "climate_energy": "De eigen kWh-meter, als die er is: dan krijgt het een eigen regel in het dagoverzicht.",
+          "fridge_kwh_year": "kWh per jaar, van het energielabel. Te klein om in de curve te zien, dus geschat en van “niet geïdentificeerd” afgetrokken. 0 = niet geschat.",
+          "solar_kwc": "Piekvermogen van je zonnepanelen, geplaatst of gepland (bijvoorbeeld 3,2). Empreinte schat de jaaropbrengst, het directe eigen verbruik en de besparing. 0 = geen.",
+          "solar_tilt": "In graden (ongeveer 30 voor een gewoon pannendak, 0 = plat).",
+          "solar_azimuth": "In graden vanaf het zuiden: 0 = zuid, -90 = oost, 90 = west.",
+          "solar_sell": "In € per teruggeleverde kWh (0 als je niets krijgt).",
+          "solar_pvgis": "Opbrengst per uur op basis van meerdere jaren zon, gemeten per satelliet (Europese Commissie). Stuurt één keer de locatie van het huis, afgerond op ongeveer 1 km.",
+          "extra_lines": "Bijvoorbeeld Powercalc-meters (lampen, router, alarm): afgetrokken van “niet geïdentificeerd” in het overzicht, nooit toegevoegd aan het Energie-dashboard."
+        }
+      },
+      "init": {
+        "title": "Instellingen van Empreinte",
+        "menu_options": {
+          "reglages": "Instellingen (gemeten stekkers, airco, koelkast, geschatte meters)",
+          "prises": "Stekkers die door meerdere apparaten worden gedeeld"
+        }
+      },
+      "prises": {
+        "title": "Gedeelde stekkers",
+        "description": "Een slimme stekker met meerdere apparaten die **nooit tegelijk aanstaan** (bijvoorbeeld wasmachine en droger). Empreinte leest de curve van de stekker en herkent welk apparaat heeft gedraaid.\n\nAl ingestelde stekkers:\n{current}",
+        "data": {
+          "shared_plug": "Een stekker toevoegen of wijzigen",
+          "shared_names": "De aangesloten apparaten",
+          "shared_remove": "Deze stekkers verwijderen"
+        },
+        "data_description": {
+          "shared_plug": "De vermogenssensor (W) van de slimme stekker.",
+          "shared_names": "Hun namen, gescheiden door komma's: “Wasmachine, Droger”. Wasmachine, droger en vaatwasser worden meteen herkend; bevestig voor andere apparaten één programma van elk in het Empreinte-paneel.",
+          "shared_remove": "Hun Empreinte-sensoren verdwijnen uit Home Assistant."
+        }
+      }
+    },
+    "error": {
+      "names_needed": "Geef de namen van de apparaten op de stekker.",
+      "plug_needed": "Kies de slimme stekker.",
+      "house_sensor": "Dit is de sensor van het hele huis, geen stekker."
+    }
+  }
+}

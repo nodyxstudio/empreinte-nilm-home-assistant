@@ -9,7 +9,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const quant = (a, q) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-let translate, nf0, nf1, nf2, nfTick, nfPrice, dfDay, dfLong, dfWeekday;
+let translate, language, nf0, nf1, nf2, nfTick, nfPrice, dfDay, dfLong, dfWeekday;
 const PRIX = 0.22033;   // €/kWh, celui saisi dans HA
 const STEP = 15;        // s, pas de la courbe envoyée par l'intégration
 const N = 86400 / STEP;
@@ -131,11 +131,13 @@ const shapeLabel = shape => translate(SHAPE_TXT[shape] || "—");
 // ---------- Groupes
 const G = id => S.groups.find(g => g.id === id);
 const col = g => g ? `var(--s${g.slot})` : "var(--unk)";
-const gname = g => g ? (g.name || translate("Groupe {0}", g.letter)) : translate("Pas reconnu");
+// Un appareil proposé par Empreinte s'affiche dans la langue de l'utilisateur ; un nom choisi par lui reste tel quel.
+const label = name => SUGG.includes(name) || name === "Électroménager" ? translate(name) : name;
+const lower = s => language === "de" ? s : s.toLowerCase();   // en allemand, les noms gardent leur majuscule
+const gname = g => g ? (label(g.name) || translate("Groupe {0}", g.letter)) : translate("Pas reconnu");
 const gicon = g => g ? (g.name ? iconFor(g.name) : "help") : "help";
 const hypLabel = g => g && !g.name && g.hyp ? S.kinds[g.hyp] : null;
-const suggestedLabel = (kind, name) => name && Object.hasOwn(KIND_NOTE, kind) ? translate(name) : name;
-const hypDisplay = g => suggestedLabel(g?.hyp, hypLabel(g));
+const hypDisplay = g => label(hypLabel(g));
 const members = gid => EVENTS.filter(e => (e.gid || null) === gid);
 // une utilisation qui ne ressemble pas aux autres, et que tu n'as pas encore confirmée (« C'est sûr » ou « Oui, c'est ça »)
 const isAty = e => e.sim != null && e.sim < 0.7 && !(e.pinned && !e.doubt);
@@ -160,8 +162,8 @@ function gstats(gid) {
 }
 function hypReasons(g, st) {
   const pk = st.hours.map((v, h) => [v, h]).sort((a, b) => b[0] - a[0]).filter(x => x[0] > 0).slice(0, 2).map(x => fmtHour(x[1])).join(translate(" et "));
-  const r = [translate("Consomme environ {0}, durée typique {1}", fmtW(st.P), fmtDur(st.D)), translate("Forme : {0}", st.shape.toLowerCase()), translate("Revient surtout vers {0}", pk || "—")];
-  if (Object.hasOwn(KIND_NOTE, g.hyp)) r.push(translate("Ressemble à ") + translate(KIND_NOTE[g.hyp]));
+  const r = [translate("Consomme environ {0}, durée typique {1}", fmtW(st.P), fmtDur(st.D)), translate("Forme : {0}", lower(st.shape)), translate("Revient surtout vers {0}", pk || "—")];
+  if (Object.hasOwn(KIND_NOTE, g.hyp)) r.push(cap(translate(KIND_NOTE[g.hyp])));
   return r;
 }
 // pas assez vu (moins de 8 fois) n'est pas « à vérifier » : il faut juste qu'il tourne encore
@@ -203,7 +205,7 @@ function dayData(d) {
   dayCache.set(key, res);
   return res;
 }
-const layerName = k => k === "base" ? translate("Toujours allumé") : k === "meas" ? translate("Prises mesurées (PC…)") : k === "unk" ? translate("Pas reconnu") : k.startsWith("cat:") ? ((S.status.categories || []).find(c => "cat:" + c.id === k) || {}).name || translate("Catégorie") : gname(G(k));
+const layerName = k => k === "base" ? translate("Toujours allumé") : k === "meas" ? translate("Prises mesurées (PC…)") : k === "unk" ? translate("Pas reconnu") : k.startsWith("cat:") ? label(((S.status.categories || []).find(c => "cat:" + c.id === k) || {}).name) || translate("Catégorie") : gname(G(k));
 const layerCol = k => k === "base" ? "var(--base)" : k === "meas" ? "var(--meas)" : k === "unk" ? "var(--unk)" : k.startsWith("cat:") ? catCol(k.slice(4)) : col(G(k));
 function niceMax(v) { const steps = [500, 1000, 1500, 2000, 3000, 4000, 5000, 6000, 8000]; return steps.find(s => s >= v * 1.06) || Math.ceil(v / 1000) * 1000; }
 function yTicks(max) { const st = max <= 1500 ? 500 : max <= 3000 ? 1000 : 2000; const out = []; for (let v = 0; v <= max + 1; v += st) out.push(v); return out; }
@@ -385,16 +387,16 @@ async function act(msg, okMsg) {
 }
 const moveEvents = (ids, target) => act({ action: "move", ids, target }, `${ids.length > 1 ? ids.length + translate(" utilisations déplacées") : translate("Utilisation déplacée")}${target === "new" ? translate(" dans un nouveau groupe") : target ? translate(" vers « {0} »", gname(G(target))) : translate(" dans « Pas reconnu »")}`);
 const confirmEvents = ids => act({ action: "confirm", ids }, ids.length > 1 ? translate("{0} utilisations confirmées : le programme s'en sert de référence", ids.length) : translate("Confirmée : le programme s'en sert de référence"));
-const labelEvents = (ids, name) => act({ action: "label", ids, name: name.trim() }, translate("Rangé dans « {0} » : le programme s'en souviendra", name.trim()));
+const labelEvents = (ids, name) => act({ action: "label", ids, name: name.trim() }, translate("Rangé dans « {0} » : le programme s'en souviendra", label(name.trim())));
 const SUGG = ["Douche (chauffe-eau)", "Four", "Micro-ondes", "Bouilloire", "Frigo", "Chauffage salle de bain", "Lave-linge", "Sèche-linge", "Lave-vaisselle", "Plaques de cuisson", "Aspirateur", "Fer à repasser", "Sèche-cheveux", "Grille-pain", "Cafetière", "Climatisation"];
 function applianceChips(includeNamed = false) {
   const saved = new Set(includeNamed ? S.groups.map(g => g.name).filter(Boolean) : []);
-  const chips = new Map([...saved].map(name => [name, name]));
+  const chips = new Map([...saved].map(name => [name, label(name)]));
   for (const name of SUGG) {
-    const label = translate(name);
-    if (label === name || !saved.has(label)) chips.set(name, label);
+    const shown = label(name);
+    if (shown === name || !saved.has(shown)) chips.set(name, shown);
   }
-  return [...chips].map(([name, label]) => `<button class="chip" data-s="${esc(name)}">${icon(iconFor(name))}${esc(label)}</button>`).join("");
+  return [...chips].map(([name, shown]) => `<button class="chip" data-s="${esc(name)}">${icon(iconFor(name))}${esc(shown)}</button>`).join("");
 }
 function applianceInput(root, initialName = null) {
   const input = $("#nm", root);
@@ -422,16 +424,16 @@ function labelModal(ids, now) {
     const { input: inp, name: readName } = applianceInput(b); inp.focus();
     const go_ = maybe => {
       const name = readName(); if (!name) return inp.focus(); close();
-      if (now && step && !maybe) act({ action: "label_now", name, at: step.at, p: step.p }, translate("« {0} » : je le suis jusqu'à ce qu'il s'éteigne", name));
-      else if (now) act({ action: "label_now", name, maybe, ...(step ? { at: step.at, p: step.p } : {}) }, maybe ? translate("Noté : « peut-être {0} ». Je l'ajouterai comme indice à la fin de l'utilisation", name) : translate("Noté : « {0} ». Il sera rangé dès que l'utilisation sera terminée", name));
-      else if (maybe) act({ action: "maybe", ids, name }, translate("Noté : « peut-être {0} ». Ça l'aidera à deviner, sans rien ranger", name));
+      if (now && step && !maybe) act({ action: "label_now", name, at: step.at, p: step.p }, translate("« {0} » : je le suis jusqu'à ce qu'il s'éteigne", label(name)));
+      else if (now) act({ action: "label_now", name, maybe, ...(step ? { at: step.at, p: step.p } : {}) }, maybe ? translate("Noté : « peut-être {0} ». Je l'ajouterai comme indice à la fin de l'utilisation", label(name)) : translate("Noté : « {0} ». Il sera rangé dès que l'utilisation sera terminée", label(name)));
+      else if (maybe) act({ action: "maybe", ids, name }, translate("Noté : « peut-être {0} ». Ça l'aidera à deviner, sans rien ranger", label(name)));
       else labelEvents(ids, name);
     };
     $("#ok", b).onclick = () => go_(false); $("#maybe", b).onclick = () => go_(true);
     inp.onkeydown = e => { if (e.key === "Enter") go_(false); };
   });
 }
-const renameGroup = (gid, name) => act({ action: "rename", gid, name: name.trim() }, translate("Groupe nommé « {0} »", name.trim()));
+const renameGroup = (gid, name) => act({ action: "rename", gid, name: name.trim() }, translate("Groupe nommé « {0} »", label(name.trim())));
 const mergeGroups = async (src, dst) => { const n = gname(G(src)), m = gname(G(dst)); await act({ action: "merge", src, dst }, translate("« {0} » fusionné dans « {1} »", n, m)); go("#/groupe/" + dst); };
 const splitGroup = (gid, thr) => act({ action: "split", gid, thr }, translate("Groupe séparé en deux"));
 // « C'est bon » : nomme si besoin, crée les capteurs et ajoute l'appareil au tableau Énergie.
@@ -502,7 +504,7 @@ function atModal(ds) {
       const [h, m] = (hh.value || "12:00").split(":").map(Number);
       const t = new Date(d.getFullYear(), d.getMonth(), d.getDate(), h, m).getTime() / 1000;
       close();
-      act({ action: "label_at", t, name, maybe }, maybe ? translate("Noté : « peut-être {0} » à {1}", name, hh.value) : translate("« {0} » rangé à {1}", name, hh.value));
+      act({ action: "label_at", t, name, maybe }, maybe ? translate("Noté : « peut-être {0} » à {1}", label(name), hh.value) : translate("« {0} » rangé à {1}", label(name), hh.value));
     };
     $("#ok", b).onclick = () => go_(false); $("#maybe", b).onclick = () => go_(true);
   });
@@ -519,12 +521,12 @@ function nameModal(title, value, done) {
 function renameModal(gid) {
   const g = G(gid), st = gstats(gid), hyp = hypDisplay(g);
   openModal(`<h2>${translate("Quel appareil est-ce ?")}</h2><p class="sub">${translate("{0} utilisations · environ {1} · {2}{3}", st.n, fmtW(st.P), fmtDur(st.D), hyp ? translate(" · le programme pense à <b>{0}</b>", esc(hyp)) : "")}</p>
-    <input class="field" id="nm" maxlength="40" placeholder="${translate("Le nom de l'appareil, par ex. : Four, Spa…")}" value="${esc(g.name || hyp || "")}">
+    <input class="field" id="nm" maxlength="40" placeholder="${translate("Le nom de l'appareil, par ex. : Four, Spa…")}" value="${esc(label(g.name) || hyp || "")}">
     <div class="chips">${applianceChips()}</div>
     <p class="sub" style="font-size:12.5px;margin-top:10px">${icon("plus")} ${translate("Pas dans la liste ? Écris simplement son nom : ça crée un nouvel appareil.")}</p>
     ${g.status === "valide" ? `<p class="sub" style="font-size:12.5px;margin-top:14px">${translate("Les capteurs déjà créés gardent leur identifiant. Seul le nom affiché change.")}</p>` : ""}
     <div class="acts"><button class="btn ghost" data-close>${translate("Annuler")}</button><button class="btn primary" id="ok">${translate("Enregistrer")}</button></div>`, (b, close) => {
-    const { input: inp, name: readName } = applianceInput(b, hypLabel(g)); inp.focus(); inp.select();
+    const { input: inp, name: readName } = applianceInput(b, g.name || hypLabel(g)); inp.focus(); inp.select();
     const ok = () => { const name = readName(); if (!name) return inp.focus(); close(); renameGroup(gid, name); };
     $("#ok", b).onclick = ok; inp.onkeydown = e => { if (e.key === "Enter") ok(); };
   });
@@ -609,7 +611,7 @@ function durationModal(tid) {
   // programmes déjà vus : on propose le temps qu'il leur resterait maintenant
   const usual = (tr.used || []).map(total => total - elapsed).filter(m => m > 0);
   const opts = [15, 30, 45, 60, 90, 120, 150, 180].filter(m => !usual.some(u => Math.abs(u - m) < 5));
-  openModal(`<h2>${translate("Il reste combien de temps ?")}</h2><p class="sub">${translate("Indique le temps restant affiché par {0}, à partir de maintenant. Jusque-là, le programme ne le considérera pas comme fini, même pendant une longue pause. Les autres appareils (thé, café…) restent à part.", esc(tr.name.toLowerCase()))}</p>
+  openModal(`<h2>${translate("Il reste combien de temps ?")}</h2><p class="sub">${translate("Indique le temps restant affiché par {0}, à partir de maintenant. Jusque-là, le programme ne le considérera pas comme fini, même pendant une longue pause. Les autres appareils (thé, café…) restent à part.", esc(lower(label(tr.name))))}</p>
     ${usual.length ? `<p class="sub" style="font-size:12.5px;margin-top:12px">${translate("Comme les autres fois :")}</p><div class="chips" style="margin-top:6px">${usual.map(m => `<button class="chip" data-m="${m}">${icon("clock")} ${translate("encore {0}", fmtDur(m * 60))}</button>`).join("")}</div><p class="sub" style="font-size:12.5px;margin-top:10px">${translate("Autre :")}</p>` : ""}
     <div class="chips">${opts.map(m => `<button class="chip" data-m="${m}">${translate("encore {0}", fmtDur(m * 60))}</button>`).join("")}</div>
     <div style="display:flex;align-items:center;gap:8px;margin-top:12px">${translate("encore")} <input class="field" id="hh" type="number" min="0" max="23" placeholder="h" style="width:80px;margin:0"> h <input class="field" id="mm" type="number" min="0" max="59" placeholder="min" style="width:90px;margin:0"> min</div>
@@ -630,8 +632,8 @@ function journalCard(dd, evs, today) {
   const liveRow = x => {
     const when = x.end ? `${fmtHM(x.start * 1000)} – ${fmtHM(x.end * 1000)}` : translate("depuis {0}", fmtHM(x.start * 1000));
     const pending = x.pending;
-    const pendingLabel = pending?.maybe ? translate("peut-être {0}", pending.label) : pending?.label ?? pending?.name;
-    const hint = x.hint && (x.hint_group ? x.hint : translate(x.hint));
+    const pendingLabel = pending?.maybe ? translate("peut-être {0}", label(pending.label)) : label(pending?.label ?? pending?.name);
+    const hint = label(x.hint);
     const right = pending ? `<span class="pill ok">${icon("check")}${esc(pendingLabel)}</span><button class="icon-btn" data-cancel="${pending.t}" title="${translate("Retirer cette étiquette")}">${icon("x")}</button>`
       : (hint ? act_(`${icon("check")} ${esc(hint)} ?`, `data-quick-live="${x.start},${x.p}" data-name="${esc(x.hint)}"`, true) : "") + act_(translate("C'est…"), `data-live="${x.start},${x.p}"`);
     return `<div class="row"><span class="dot-live" style="${x.end ? "background:var(--muted);box-shadow:none" : ""}"></span><div class="grow"><div class="t1">${translate("{0} · environ {1}", x.end ? translate("Vient de tourner") : translate("En marche"), fmtW(x.p))}</div><div class="t2">${when}${x.n > 1 ? translate(" · s'allume et s'éteint") : ""}${x.end ? translate(" · sera rangé quand tout sera éteint") : ""}</div></div>${right}</div>`;
@@ -642,23 +644,23 @@ function journalCard(dd, evs, today) {
     const state = tr.on ? translate("chauffe en ce moment · environ {0}", fmtW(tr.p)) : translate("ne chauffe pas depuis {0} min (lavage, séchage, thermostat… il peut reprendre)", pause);
     const left = tr.planned_end ? Math.round((tr.planned_end - Date.now() / 1000) / 60) : null;
     const chrono = tr.planned_end ? `<div class="t2">${icon("clock")} ${translate("fin prévue à")} <b>${fmtHM(tr.planned_end * 1000)}</b>${left > 0 ? translate(" · reste {0}", fmtDur(left * 60)) : translate(" · il attend que l'appareil s'arrête")}</div>` : "";
-    return `<div class="row"><span class="dot-live" style="${tr.on ? "" : "background:var(--warn);box-shadow:none"}"></span><div class="grow"><div class="t1">${translate("{0} · suivi depuis {1}", esc(tr.name), fmtHM(tr.at * 1000))}</div><div class="t2">${translate("{0} · allumé {1} en tout{2}", state, fmtDur(tr.on_s), tr.user ? "" : translate(" · reconnu tout seul"))}</div>${chrono}</div><button class="btn sm ghost" data-tdur="${tr.id}" data-min="${tr.minutes || ""}" title="${translate("Temps restant du programme")}">${icon("clock")} ${translate("Temps restant")}</button><button class="btn sm" data-tstop="${tr.id}">${icon("check")} ${translate("C'est fini")}</button><button class="icon-btn" data-tcancel="${tr.id}" title="${translate("Ce n'était pas ça : arrêter le suivi")}">${icon("x")}</button></div>`;
+    return `<div class="row"><span class="dot-live" style="${tr.on ? "" : "background:var(--warn);box-shadow:none"}"></span><div class="grow"><div class="t1">${translate("{0} · suivi depuis {1}", esc(label(tr.name)), fmtHM(tr.at * 1000))}</div><div class="t2">${translate("{0} · allumé {1} en tout{2}", state, fmtDur(tr.on_s), tr.user ? "" : translate(" · reconnu tout seul"))}</div>${chrono}</div><button class="btn sm ghost" data-tdur="${tr.id}" data-min="${tr.minutes || ""}" title="${translate("Temps restant du programme")}">${icon("clock")} ${translate("Temps restant")}</button><button class="btn sm" data-tstop="${tr.id}">${icon("check")} ${translate("C'est fini")}</button><button class="icon-btn" data-tcancel="${tr.id}" title="${translate("Ce n'était pas ça : arrêter le suivi")}">${icon("x")}</button></div>`;
   };
   const doneRow = e => {
     const g = G(e.gid), hyp = hypLabel(g);
     // morceau provisoire d'un appareil encore suivi : il sera remplacé à la fin du suivi, rien à faire
     // (le programme vérifie qu'elle tombe bien sur les moments où l'appareil suivi chauffe)
-    if (e.tracked_by) return `<div class="row"><span class="num muted" style="width:42px">${fmtHM(e.start)}</span><span class="dot" style="background:var(--muted)"></span><div class="grow"><div class="t1">${translate("{0} · suivi en cours", esc(e.tracked_by))}</div><div class="t2">${translate("{0} · rangé tout seul quand il sera éteint", fmtW(e.p))}</div></div></div>`;
-    const choices = e.guess?.length ? e.guess.map(name => [name, name]) : hyp ? [[hyp, hypDisplay(g)]] : [];
+    if (e.tracked_by) return `<div class="row"><span class="num muted" style="width:42px">${fmtHM(e.start)}</span><span class="dot" style="background:var(--muted)"></span><div class="grow"><div class="t1">${translate("{0} · suivi en cours", esc(label(e.tracked_by)))}</div><div class="t2">${translate("{0} · rangé tout seul quand il sera éteint", fmtW(e.p))}</div></div></div>`;
+    const choices = e.guess?.length ? e.guess.map(name => [name, label(name)]) : hyp ? [[hyp, hypDisplay(g)]] : [];
     const right = g && g.name ? `${g.status === "valide" ? `<span class="pill ok">${icon("sensor")}${translate("capteur")}</span>` : ""}${act_(translate("Changer"), `data-label="${e.id}"`)}`
-      : choices.map(([name, label], i) => act_(`${icon("check")} ${esc(label)} ?`, `data-quick="${e.id}" data-name="${esc(name)}"`, i === 0)).join("") + act_(translate("C'est…"), `data-label="${e.id}"`);
-    return `<div class="row click" data-go="#/groupe/${e.gid || "aucun"}?e=${e.id}"><span class="num muted" style="width:42px">${fmtHM(e.start)}</span><span class="dot" style="background:${col(g)}"></span><div class="grow"><div class="t1">${g && g.name ? esc(g.name) : translate("Pas encore reconnu")}</div><div class="t2">${fmtW(e.p)} · ${fmtDur(e.dur)}${e.cut ? translate(" · arrêté par une coupure de courant") : ""}${e.hint ? ` ${translate("· peut-être : {0}", esc(e.hint))} <button class="icon-btn" style="width:24px;height:24px;display:inline-grid;vertical-align:middle" data-unhint="${e.id}" title="${translate("Retirer ce « peut-être »")}">${icon("x")}</button>` : ""}</div></div>${right}</div>`;
+      : choices.map(([name, shown], i) => act_(`${icon("check")} ${esc(shown)} ?`, `data-quick="${e.id}" data-name="${esc(name)}"`, i === 0)).join("") + act_(translate("C'est…"), `data-label="${e.id}"`);
+    return `<div class="row click" data-go="#/groupe/${e.gid || "aucun"}?e=${e.id}"><span class="num muted" style="width:42px">${fmtHM(e.start)}</span><span class="dot" style="background:${col(g)}"></span><div class="grow"><div class="t1">${g && g.name ? esc(label(g.name)) : translate("Pas encore reconnu")}</div><div class="t2">${fmtW(e.p)} · ${fmtDur(e.dur)}${e.cut ? translate(" · arrêté par une coupure de courant") : ""}${e.hint ? ` ${translate("· peut-être : {0}", esc(label(e.hint)))} <button class="icon-btn" style="width:24px;height:24px;display:inline-grid;vertical-align:middle" data-unhint="${e.id}" title="${translate("Retirer ce « peut-être »")}">${icon("x")}</button>` : ""}</div></div>${right}</div>`;
   };
   return `<div class="card" style="margin-top:16px"><div class="card-h"><div><h2>${translate("Journal")}</h2><p>${today ? translate("Ce qui tourne en ce moment, puis ce qui s'est allumé aujourd'hui. Un clic suffit pour dire ce que c'est.") : translate("Ce qui s'est allumé ce jour-là.")}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${today ? `<button class="btn sm ghost" id="b-now">${icon("edit")} ${translate("Autre chose en ce moment…")}</button>` : ""}<button class="btn sm ghost" id="b-at">${icon("clock")} ${today ? translate("Plus tôt aujourd'hui…") : translate("Nommer à une heure…")}</button></div></div>
     ${tracks.length ? `<div class="list">${tracks.map(trackRow).join("")}</div>` : ""}
     ${parts.length ? `<div class="list">${parts.map(liveRow).join("")}</div>` : ""}
     ${meas.length ? `<p class="sub" style="font-size:12.5px;margin:6px 0">${translate("{0} : déjà mesuré par sa prise, retiré des calculs.", meas.map(m => `${esc(m.name)} : ${fmtW(m.power)}`).join(" · "))}</p>` : ""}
-    ${loose.length ? `<div class="changes" style="margin:6px 0">${loose.map(p => `<div>${icon("spark")}<span><b>${p.maybe ? translate("peut-être ") : ""}${esc(p.name)}</b> ${translate("(dit à {0}) : sera rangé à la fin de l'utilisation.", fmtHM(p.t * 1000))}</span><button class="icon-btn" data-cancel="${p.t}" title="${translate("Retirer cette étiquette")}">${icon("x")}</button></div>`).join("")}</div>` : ""}
+    ${loose.length ? `<div class="changes" style="margin:6px 0">${loose.map(p => `<div>${icon("spark")}<span><b>${p.maybe ? translate("peut-être ") : ""}${esc(label(p.name))}</b> ${translate("(dit à {0}) : sera rangé à la fin de l'utilisation.", fmtHM(p.t * 1000))}</span><button class="icon-btn" data-cancel="${p.t}" title="${translate("Retirer cette étiquette")}">${icon("x")}</button></div>`).join("")}</div>` : ""}
     ${parts.length && evs.length ? `<div style="height:1px;background:var(--border);margin:8px 0"></div>` : ""}
     <div class="list">${evs.length ? evs.map(doneRow).join("") : (parts.length ? "" : `<div class="empty">${translate("Rien de gros pour l'instant.")}</div>`)}</div>
   </div>`;
@@ -704,7 +706,7 @@ function mountApercu() {
   if ($("#b-at")) $("#b-at").onclick = () => atModal(dayData(S.day).ds);
   $("#b-grp").onclick = () => { S.grp = !S.grp; try { localStorage.setItem("empreinte-grp", S.grp ? "1" : "0"); } catch (e) { } render(); };
   $$("[data-live]").forEach(b => b.onclick = () => { const [at, p] = b.dataset.live.split(",").map(Number); labelModal(null, { at, p }); });
-  $$("[data-quick-live]").forEach(b => b.onclick = () => { const [at, p] = b.dataset.quickLive.split(",").map(Number); act({ action: "label_now", name: b.dataset.name, at, p }, translate("« {0} » : je le suis jusqu'à ce qu'il s'éteigne", b.dataset.name)); });
+  $$("[data-quick-live]").forEach(b => b.onclick = () => { const [at, p] = b.dataset.quickLive.split(",").map(Number); act({ action: "label_now", name: b.dataset.name, at, p }, translate("« {0} » : je le suis jusqu'à ce qu'il s'éteigne", label(b.dataset.name))); });
   $$("[data-quick]").forEach(b => b.onclick = () => labelEvents([b.dataset.quick], b.dataset.name));
   $$("[data-cancel]").forEach(b => b.onclick = () => act({ action: "cancel_pending", t: Number(b.dataset.cancel) }, translate("Étiquette retirée")));
   $$("[data-tdur]").forEach(b => b.onclick = () => durationModal(b.dataset.tdur));
@@ -764,14 +766,14 @@ function pageGroupe(gid) {
   return `
   <a class="back" href="#/decouvertes">${icon("left")} ${translate("Découvertes")}</a>
   <div class="ghead"><div class="gicon" style="background:${col(g)}">${icon(gicon(g))}</div>
-    <div><h1>${esc(gname(g))} ${pill}</h1><p class="sub">${g ? translate("Groupe {0} · {1} utilisation{2}{3}", g.letter, st.n, st.n > 1 ? "s" : "", st.last ? translate(" · dernière : ") + fmtWhen(st.last).toLowerCase() : "") : translate("Utilisations que le programme n'a pas encore su ranger")}</p></div>
+    <div><h1>${esc(gname(g))} ${pill}</h1><p class="sub">${g ? translate("Groupe {0} · {1} utilisation{2}{3}", g.letter, st.n, st.n > 1 ? "s" : "", st.last ? translate(" · dernière : ") + lower(fmtWhen(st.last)) : "") : translate("Utilisations que le programme n'a pas encore su ranger")}</p></div>
     ${g ? `<div class="acts"><button class="btn" id="b-ren">${icon("edit")} ${g.name ? translate("Renommer") : translate("Nommer")}</button><button class="btn" id="b-mer">${icon("merge")} ${translate("Fusionner")}</button><button class="btn" id="b-spl">${icon("split")} ${translate("Séparer")}</button>${g.name ? `<button class="btn" id="b-plug" title="${translate("Il est maintenant sur une prise connectée mesurée : Empreinte ne le cherche plus sur la courbe")}">${g.mesure ? translate("Plus sur une prise") : translate("Mesuré par une prise")}</button>` : ""}${g.status !== "valide" ? `<button class="btn primary" id="b-val">${icon("check")} ${translate("Valider")}</button>` : ""}</div>` : ""}
   </div>
   <div class="stack" style="margin-top:18px">
-    ${hyp ? `<div class="hyp"><div class="q"><b>${translate("Hypothèse : ça ressemble à {0}", esc(hyp.toLowerCase()))}</b> <span class="muted">(${Math.round((g.hyp_score || 0) * 100)} %)</span><ul>${hypReasons(g, st).map(r => `<li>${esc(r)}</li>`).join("")}</ul></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="b-yes">${icon("check")} ${translate("Oui, c'est ça")}</button><button class="btn" id="b-no">${translate("Non, c'est…")}</button></div></div>` : ""}
-    ${g && g.auto && g.status === "nomme" ? `<div class="hyp"><div class="q"><b>${translate("Le programme l'a nommé tout seul : {0}", esc(g.name.toLowerCase()))}</b><ul>${hypReasons({ ...g, hyp: g.hyp }, st).map(r => `<li>${esc(r)}</li>`).join("")}</ul></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="b-ok">${icon("check")} ${translate("C'est bon")}</button><button class="btn" id="b-no">${translate("Non, c'est…")}</button></div></div>` : ""}
+    ${hyp ? `<div class="hyp"><div class="q"><b>${translate("Hypothèse : ça ressemble à {0}", esc(lower(hyp)))}</b> <span class="muted">(${Math.round((g.hyp_score || 0) * 100)} %)</span><ul>${hypReasons(g, st).map(r => `<li>${esc(r)}</li>`).join("")}</ul></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="b-yes">${icon("check")} ${translate("Oui, c'est ça")}</button><button class="btn" id="b-no">${translate("Non, c'est…")}</button></div></div>` : ""}
+    ${g && g.auto && g.status === "nomme" ? `<div class="hyp"><div class="q"><b>${translate("Le programme l'a nommé tout seul : {0}", esc(lower(label(g.name))))}</b><ul>${hypReasons({ ...g, hyp: g.hyp }, st).map(r => `<li>${esc(r)}</li>`).join("")}</ul></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" id="b-ok">${icon("check")} ${translate("C'est bon")}</button><button class="btn" id="b-no">${translate("Non, c'est…")}</button></div></div>` : ""}
     ${g && st.split ? `<div class="banner">${icon("split")}<div class="grow"><b>${translate("Deux niveaux de puissance repérés")}</b> ${translate(": {0} fois vers {1} et {2} fois vers {3}. C'est peut-être un appareil à deux allures, ou deux appareils différents.", st.split.highN, fmtW(st.split.highP), st.split.lowN, fmtW(st.split.lowP))}</div><button class="btn sm" id="b-spl2">${translate("Séparer")}</button></div>` : ""}
-    ${aty ? `<div class="banner">${icon("alert")}<div class="grow"><b>${aty === 1 ? translate("Une utilisation ne ressemble pas aux autres.") : translate("{0} utilisations ne ressemblent pas aux autres.", aty)}</b> ${translate("Les utilisations à vérifier sont en haut de la liste et en gris sur le graphe. Si ce n'était pas {0}, clique sur « Pas ça ».", g.name ? esc(g.name) : translate("cet appareil"))}</div></div>` : ""}
+    ${aty ? `<div class="banner">${icon("alert")}<div class="grow"><b>${aty === 1 ? translate("Une utilisation ne ressemble pas aux autres.") : translate("{0} utilisations ne ressemblent pas aux autres.", aty)}</b> ${translate("Les utilisations à vérifier sont en haut de la liste et en gris sur le graphe. Si ce n'était pas {0}, clique sur « Pas ça ».", g.name ? esc(label(g.name)) : translate("cet appareil"))}</div></div>` : ""}
     ${proofBlock(g)}
     <div class="card"><div class="card-h"><div><h2>${translate("Toutes les courbes superposées")}</h2><p>${translate("Alignées sur leur début. Survole une ligne de la liste pour la retrouver.")}</p></div></div><div class="chart" id="ov"></div></div>
     ${g ? `<div class="feat"><div><span>${translate("Puissance typique")}</span><b>${fmtW(st.P)}</b></div><div><span>${translate("Durée typique")}</span><b>${fmtDur(st.D)}</b></div><div><span>${translate("Énergie par utilisation")}</span><b>${fmtKwh(st.WH / 1000)}</b></div><div><span>${translate("Forme")}</span><b>${st.shape}</b></div><div><span>${translate("Coût sur 7 jours")}</span><b>${fmtEur(st.kwhWeek)}</b></div></div>
@@ -805,11 +807,11 @@ function proofBlock(g) {
     line(true, translate("Dure entre <b>{0}</b> et <b>{1}</b>", fmtDur(p.d_lo), fmtDur(p.d_hi))),
     line(hr.pct >= 60, translate("<b>{0} %</b> des utilisations vers <b>{1}</b>", hr.pct, hr.txt)),
     line(true, translate("{0} fois en semaine, {1} fois le week-end", p.n - p.weekend, p.weekend)),
-    sh ? line(sh[1] / p.n >= 0.7, translate("Même forme de courbe {0} % du temps : {1}", Math.round(sh[1] / p.n * 100), shapeLabel(sh[0]).toLowerCase())) : "",
+    sh ? line(sh[1] / p.n >= 0.7, translate("Même forme de courbe {0} % du temps : {1}", Math.round(sh[1] / p.n * 100), lower(shapeLabel(sh[0])))) : "",
     line(p.coherence >= SURE.coherence, translate("Les utilisations se ressemblent à <b>{0} %</b> en moyenne", Math.round(p.coherence * 100))),
-    ...Object.entries(p.votes || {}).map(([n, k]) => line(k >= 3, translate("Tu as dit « peut-être <b>{0}</b> » pour {1} utilisation{2} sur {3}", esc(n), k, k > 1 ? "s" : "", p.n))),
+    ...Object.entries(p.votes || {}).map(([n, k]) => line(k >= 3, translate("Tu as dit « peut-être <b>{0}</b> » pour {1} utilisation{2} sur {3}", esc(label(n)), k, k > 1 ? "s" : "", p.n))),
   ].join("");
-  const gl = (p.guesses || []).map(([label, score], i) => `${esc(suggestedLabel(p.guess_kinds?.[i], label))} <b>${Math.round(score * 100)} %</b>`).join(" · ");
+  const gl = (p.guesses || []).map(([name, score]) => `${esc(label(name))} <b>${Math.round(score * 100)} %</b>`).join(" · ");
   const miss = [];
   if (p.n < SURE.n) miss.push(translate("le voir encore {0} fois", SURE.n - p.n));
   if (p.days < SURE.days) miss.push(translate("le voir sur {0} jour{1} de plus", SURE.days - p.days, SURE.days - p.days > 1 ? "s" : ""));
@@ -886,10 +888,10 @@ function pageHabitudes() {
     return `<div class="card hcard">
       <div class="gtitle"><div class="gicon" style="background:${g ? col(g) : "var(--s0)"}">${icon(g ? gicon(g) : "clock")}</div><div style="flex:1;min-width:0"><div class="q">${translate("{0}, vers {1}", cap(translate(periodOf(hb.hour))), fmtH(hb.hour))}</div><div class="muted" style="font-size:12.5px">${translate("entre {0} et {1}", fmtH(hb.from), fmtH(hb.to))}</div></div></div>
       <div style="font-size:13.5px">${translate("Un appareil d'environ <b>{0}</b> démarre pendant <b>{1}</b>.", fmtW(hb.p), fmtDur(hb.dur))}</div>
-      ${(() => { const v = {}; EVENTS.filter(e => hb.ids.includes(e.id) && e.hint).forEach(e => v[e.hint] = (v[e.hint] || 0) + 1); const t = Object.entries(v).sort((a, b) => b[1] - a[1])[0]; return t ? `<div style="font-size:13px">${translate("Tu as dit « peut-être <b>{0}</b> » {1} fois.", esc(t[0]), t[1])}</div>` : ""; })()}
+      ${(() => { const v = {}; EVENTS.filter(e => hb.ids.includes(e.id) && e.hint).forEach(e => v[e.hint] = (v[e.hint] || 0) + 1); const t = Object.entries(v).sort((a, b) => b[1] - a[1])[0]; return t ? `<div style="font-size:13px">${translate("Tu as dit « peut-être <b>{0}</b> » {1} fois.", esc(label(t[0])), t[1])}</div>` : ""; })()}
       <div style="font-size:13px;color:var(--ink-2)">${translate("Vu")} <b>${translate("{0} jours sur {1}", hb.days, hb.nDays)}</b> ${translate("· {0} en semaine, {1} le week-end", hb.weekdays, hb.weekend)}</div>
       ${strip}
-      <div class="banner">${icon(g && g.name ? "check" : "help")}<div class="grow">${g && g.name ? translate("C'est ton « <b>{0}</b> ».", esc(g.name)) : hints.length ? translate("Peut-être : <b>{0}</b> ? À toi de me dire.", hints.map(hint => translate(hint)).join(", ")) : translate("Je ne sais pas ce que c'est. À toi de me dire.")}</div></div>
+      <div class="banner">${icon(g && g.name ? "check" : "help")}<div class="grow">${g && g.name ? translate("C'est ton « <b>{0}</b> ».", esc(label(g.name))) : hints.length ? translate("Peut-être : <b>{0}</b> ? À toi de me dire.", hints.map(hint => translate(hint)).join(", ")) : translate("Je ne sais pas ce que c'est. À toi de me dire.")}</div></div>
       <div class="acts"><button class="btn sm primary" data-hlabel="${hb.ids.join(",")}">${translate("C'est…")}</button><button class="btn sm" data-go="#/groupe/${hb.gid || "aucun"}?e=${hb.ids[0]}">${translate("Voir les utilisations")}</button></div>
     </div>`;
   };
@@ -897,7 +899,7 @@ function pageHabitudes() {
   <div class="page-h"><div><h1>${translate("Habitudes")}</h1><p class="sub">${translate("Ce qui revient souvent à la même heure, plusieurs jours de suite. Ça aide à deviner ce que c'est.")}</p></div></div>
   <div class="card"><div class="card-h"><div><h2>${translate("Le rythme de la maison")}</h2><p>${translate("Nombre de gros appareils allumés selon l'heure, sur {0} jour{1}", NDAYS, NDAYS > 1 ? "s" : "")}</p></div></div>${rhythm}</div>
   ${todo.length ? `<div class="section-t"><h2>${translate("À identifier")}</h2><span>${todo.length}</span></div><div class="groups">${todo.map(card).join("")}</div>` : ""}
-  ${known.length ? `<div class="section-t"><h2>${translate("Déjà reconnues")}</h2><span>${known.length}</span></div><div class="card"><div class="list">${known.map(hb => { const g = G(hb.gid); return `<div class="row click" data-go="#/groupe/${hb.gid}"><span class="dot" style="background:${col(g)}"></span><div class="grow"><div class="t1">${esc(g.name)} · ${translate("{0}, vers {1}", translate(periodOf(hb.hour)), fmtH(hb.hour))}</div><div class="t2">${translate("{0} · {1} · vu {2} jours sur {3}", fmtW(hb.p), fmtDur(hb.dur), hb.days, hb.nDays)}</div></div><span class="pill ok">${icon("check")}${translate("reconnu")}</span></div>`; }).join("")}</div></div>` : ""}
+  ${known.length ? `<div class="section-t"><h2>${translate("Déjà reconnues")}</h2><span>${known.length}</span></div><div class="card"><div class="list">${known.map(hb => { const g = G(hb.gid); return `<div class="row click" data-go="#/groupe/${hb.gid}"><span class="dot" style="background:${col(g)}"></span><div class="grow"><div class="t1">${esc(label(g.name))} · ${translate("{0}, vers {1}", translate(periodOf(hb.hour)), fmtH(hb.hour))}</div><div class="t2">${translate("{0} · {1} · vu {2} jours sur {3}", fmtW(hb.p), fmtDur(hb.dur), hb.days, hb.nDays)}</div></div><span class="pill ok">${icon("check")}${translate("reconnu")}</span></div>`; }).join("")}</div></div>` : ""}
   ${hs.length ? ""
     : `<div class="card" style="margin-top:16px"><h2>${translate("Pas encore d'habitude")}</h2><p class="sub">${translate("Pour parler d'habitude, il faut voir le même appareil, à la même heure (à 45 minutes près), au moins {0} jours différents. {1} jour{2} observé{3} pour l'instant : reviens dans quelques jours.", HABIT.MIN_DAYS, NDAYS, NDAYS > 1 ? "s" : "", NDAYS > 1 ? "s" : "")}</p></div>`}`;
 }
@@ -970,7 +972,7 @@ function catCard(c, i) {
   const btn = c.dash ? `<button class="btn sm" data-cat-off="${c.id}">${translate("Retirer du tableau Énergie")}</button>`
     : `<button class="btn sm ${mem.length ? "primary" : ""}" data-cat-on="${c.id}" ${mem.length ? "" : "disabled"}>${translate("Ajouter au tableau Énergie")}</button>`;
   return `<div class="card stack" style="gap:12px">
-    <div class="dev-h"><div class="gicon" style="background:${catCol(c.id)}">${icon("sensor")}</div><div class="grow"><div style="font-weight:600;font-size:15px">${esc(c.name)}</div><div class="muted" style="font-size:12.5px">${mem.length ? mem.map(g => esc(gname(g))).join(" · ") : translate("Aucun appareil pour l'instant : choisis-la dans la carte d'un appareil.")}</div></div>${c.dash ? `<span class="pill ok">${icon("check")}${translate("Dans le tableau Énergie")}</span>` : ""}</div>
+    <div class="dev-h"><div class="gicon" style="background:${catCol(c.id)}">${icon("sensor")}</div><div class="grow"><div style="font-weight:600;font-size:15px">${esc(label(c.name))}</div><div class="muted" style="font-size:12.5px">${mem.length ? mem.map(g => esc(gname(g))).join(" · ") : translate("Aucun appareil pour l'instant : choisis-la dans la carte d'un appareil.")}</div></div>${c.dash ? `<span class="pill ok">${icon("check")}${translate("Dans le tableau Énergie")}</span>` : ""}</div>
     <div class="kv"><div><span>${translate("7 jours")}</span><b>${fmtKwh(wk)}</b></div><div><span>${translate("Coût")}</span><b>${fmtEur(wk)}</b></div><div><span>${translate("En ce moment")}</span><b>${fmtW(c.power || 0)}</b></div>${c.dash ? `<div><span>${translate("Depuis l'ajout")}</span><b>${fmtKwh(c.total || 0)}</b></div>` : ""}</div>
     <p class="sub" style="font-size:12.5px;margin:0">${translate("Ses appareils sont toujours reconnus un par un, mais comptés ensemble : s'il les confond entre eux, le total reste juste. {0}", c.dash ? translate("Dans le tableau Énergie, ils n'apparaissent qu'ici (pas une deuxième fois chacun).") : translate("Compté dans le tableau Énergie à partir du moment où tu l'ajoutes."))}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${btn}<button class="btn sm ghost" data-cat-ren="${c.id}">${icon("edit")} ${translate("Renommer")}</button><button class="btn sm ghost" data-cat-del="${c.id}">${icon("x")} ${translate("Supprimer")}</button></div>
@@ -987,7 +989,7 @@ function energyLogCard() {
     const btn = x.removed ? `<span class="pill">${x.auto ? translate("retiré tout seul (corrigé)") : translate("retiré")}</span><button class="btn sm ghost" data-eredo="${x.id}">${translate("Remettre")}</button>`
       : now - x.t < 600 ? `<span class="muted" style="font-size:12px">${translate("retirable dans {0} min", Math.ceil((600 - (now - x.t)) / 60))}</span>`
       : `<button class="btn sm" data-eundo="${x.id}">${icon("x")} ${translate("Retirer")}</button>`;
-    return `<div class="row"><span class="num muted" style="width:92px">${fmtWhen(x.t * 1000)}</span><div class="grow"><div class="t1" style="${x.removed ? "text-decoration:line-through;opacity:.6" : ""}">${esc(x.name)} · ${fmtKwh(x.kwh)}</div><div class="t2">${use}${x.entity ? "" : translate(" · capteur introuvable")}</div></div>${btn}</div>`;
+    return `<div class="row"><span class="num muted" style="width:92px">${fmtWhen(x.t * 1000)}</span><div class="grow"><div class="t1" style="${x.removed ? "text-decoration:line-through;opacity:.6" : ""}">${esc(label(x.name))} · ${fmtKwh(x.kwh)}</div><div class="t2">${use}${x.entity ? "" : translate(" · capteur introuvable")}</div></div>${btn}</div>`;
   };
   return `<div class="card" style="margin-bottom:22px"><div class="card-h"><div><h2>${translate("Envoyé au tableau Énergie")}</h2><p>${translate("Chaque utilisation comptée dans le tableau Énergie, au moment où elle l'a été. Quand tu corriges une utilisation (« C'est… », « Changer »), elle est retirée toute seule du tableau Énergie, puis comptée dans le bon appareil s'il y est. « Retirer » sert si tu veux l'enlever sans la corriger.")}</p></div></div>
     <div class="list">${show.length ? show.map(row).join("") : `<div class="empty">${translate("Rien d'envoyé cette semaine.")}</div>`}</div></div>`;
@@ -1005,22 +1007,22 @@ function sharedBlock() {
   return plugs.map(pl => {
     const names = pl.apps.map(a => a.name);
     const o = pl.open;
-    const now = o ? `<div class="banner">${icon("clock")}<div class="grow">${translate("En marche depuis {0} · {1} · {2}", fmtHM(o.start * 1000), fmtW(o.power), o.guess ? translate("c'est sans doute <b>{0}</b>", esc(o.guess)) : translate("trop tôt pour dire lequel"))}</div></div>` : "";
+    const now = o ? `<div class="banner">${icon("clock")}<div class="grow">${translate("En marche depuis {0} · {1} · {2}", fmtHM(o.start * 1000), fmtW(o.power), o.guess ? translate("c'est sans doute <b>{0}</b>", esc(label(o.guess))) : translate("trop tôt pour dire lequel"))}</div></div>` : "";
     const apps = pl.apps.map(a => `<div class="card" style="padding:12px;box-shadow:none">
-        <div class="dev-h"><div class="gicon" style="background:var(--good)">${icon(iconFor(a.name))}</div><div class="grow"><div style="font-weight:600">${esc(a.name)}${a.running ? ` <span class="pill ok">${translate("en marche")}</span>` : ""}</div><div class="muted" style="font-size:12.5px">${translate("{0} programme{1} reconnu{2}", a.n, a.n > 1 ? "s" : "", a.n > 1 ? "s" : "")}</div></div></div>
+        <div class="dev-h"><div class="gicon" style="background:var(--good)">${icon(iconFor(a.name))}</div><div class="grow"><div style="font-weight:600">${esc(label(a.name))}${a.running ? ` <span class="pill ok">${translate("en marche")}</span>` : ""}</div><div class="muted" style="font-size:12.5px">${translate("{0} programme{1} reconnu{2}", a.n, a.n > 1 ? "s" : "", a.n > 1 ? "s" : "")}</div></div></div>
         <div class="kv" style="margin-top:10px"><div><span>${translate("7 jours")}</span><b>${fmtKwh(a.kwh7)}</b></div><div><span>${translate("Coût")}</span><b>${fmtEur(a.kwh7)}</b></div><div><span>${translate("Depuis le début")}</span><b>${fmtKwh(a.kwh)}</b></div></div>
         <div class="ent" style="margin-top:10px">${(a.entities || []).map(id => `<div><b>${esc(id)}</b><span>${esc(stateOf(id))}</span></div>`).join("") || `<div>${translate("Capteurs en cours de création…")}</div>`}</div>
         <div style="margin-top:10px">${a.dash ? `<button class="btn sm" data-sh-dash="${esc(a.key)}" data-on="0">${icon("x")} ${translate("Retirer du tableau Énergie")}</button>` : `<button class="btn sm primary" data-sh-dash="${esc(a.key)}" data-on="1">${icon("plus")} ${translate("Ajouter au tableau Énergie")}</button>`}</div>
       </div>`).join("");
     const runs = pl.runs.map(r => {
-      const st = r.user ? `<span class="pill ok">${icon("check")}${esc(r.name)}</span>`
-        : r.name ? `<span class="muted">${esc(r.name)} · ${Math.round(r.conf * 100)} %</span>`
-        : r.guess ? `<span class="atyp">${translate("peut-être {0} ?", esc(r.guess))}</span>` : `<span class="atyp">${icon("help")}${translate("à confirmer")}</span>`;
-      const btns = names.map(n => `<button class="btn sm ${(r.user && r.name === n) ? "primary" : ""}" data-sh-run="${r.id}" data-name="${esc(n)}" ${(r.user && r.name === n) ? "disabled" : ""}>${esc(n)}</button>`).join("");
+      const st = r.user ? `<span class="pill ok">${icon("check")}${esc(label(r.name))}</span>`
+        : r.name ? `<span class="muted">${esc(label(r.name))} · ${Math.round(r.conf * 100)} %</span>`
+        : r.guess ? `<span class="atyp">${translate("peut-être {0} ?", esc(label(r.guess)))}</span>` : `<span class="atyp">${icon("help")}${translate("à confirmer")}</span>`;
+      const btns = names.map(n => `<button class="btn sm ${(r.user && r.name === n) ? "primary" : ""}" data-sh-run="${r.id}" data-name="${esc(n)}" ${(r.user && r.name === n) ? "disabled" : ""}>${esc(label(n))}</button>`).join("");
       return `<div class="row"><div class="grow"><div class="t1">${fmtWhen(r.start * 1000)}</div><div class="t2">${fmtDur(r.D)} · ${fmtKwh(r.wh / 1000)} · ${st}</div></div><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${btns}</div></div>`;
     }).join("") || `<div class="empty">${translate("Aucun programme terminé pour l'instant : le premier apparaîtra ici dès qu'il sera fini.")}</div>`;
     return `<div class="card stack" style="gap:14px;margin-bottom:16px">
-      <div class="card-h"><div><h2>${icon("plug")} ${translate("Prise partagée : {0}", esc(pl.name))}</h2><p>${translate("{0} : jamais en même temps. Empreinte lit la courbe de la prise et reconnaît lequel a tourné. Un clic sur le bon nom corrige, et il apprend.", names.map(esc).join(translate(" ou ")))}</p></div><span class="pill">${translate("{0} en ce moment", fmtW(pl.power))}</span></div>
+      <div class="card-h"><div><h2>${icon("plug")} ${translate("Prise partagée : {0}", esc(pl.name))}</h2><p>${translate("{0} : jamais en même temps. Empreinte lit la courbe de la prise et reconnaît lequel a tourné. Un clic sur le bon nom corrige, et il apprend.", names.map(n => esc(label(n))).join(translate(" ou ")))}</p></div><span class="pill">${translate("{0} en ce moment", fmtW(pl.power))}</span></div>
       ${now}
       <div class="groups" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))">${apps}</div>
       <div><p class="sub" style="font-size:12.5px;margin:0 0 6px">${translate("Derniers programmes")}</p><div class="list">${runs}</div></div>
@@ -1028,7 +1030,7 @@ function sharedBlock() {
   }).join("");
 }
 function bindShared() {
-  $$("[data-sh-run]").forEach(b => b.onclick = () => act({ action: "shared_label", rid: b.dataset.shRun, name: b.dataset.name }, translate("Noté : « {0} ». Les programmes qui lui ressemblent suivent", b.dataset.name)));
+  $$("[data-sh-run]").forEach(b => b.onclick = () => act({ action: "shared_label", rid: b.dataset.shRun, name: b.dataset.name }, translate("Noté : « {0} ». Les programmes qui lui ressemblent suivent", label(b.dataset.name))));
   $$("[data-sh-dash]").forEach(b => b.onclick = () => act({ action: "shared_dash", key: b.dataset.shDash, on: b.dataset.on === "1" }, b.dataset.on === "1" ? translate("Ajouté au tableau Énergie") : translate("Retiré du tableau Énergie")));
 }
 
@@ -1046,14 +1048,14 @@ function pageAppareils() {
     const mx = Math.max(...perDay, 0.01);
     const category = (S.status.categories || []).find(c => c.id === g.cat);
     return `<div class="card stack" style="gap:14px">
-      <div class="dev-h"><div class="gicon" style="background:${col(g)}">${icon(gicon(g))}</div><div class="grow"><div style="font-weight:600;font-size:15px">${esc(gname(g))}</div><div class="muted" style="font-size:12.5px">${translate("Dernière marche : {0}", st.last ? fmtWhen(st.last).toLowerCase() : "—")}</div></div>${g.status === "valide" ? `<span class="pill ok">${icon("sensor")}${translate("Capteur actif")}</span>` : `<span class="pill">${translate("En apprentissage")}</span>`}</div>
+      <div class="dev-h"><div class="gicon" style="background:${col(g)}">${icon(gicon(g))}</div><div class="grow"><div style="font-weight:600;font-size:15px">${esc(gname(g))}</div><div class="muted" style="font-size:12.5px">${translate("Dernière marche : {0}", st.last ? lower(fmtWhen(st.last)) : "—")}</div></div>${g.status === "valide" ? `<span class="pill ok">${icon("sensor")}${translate("Capteur actif")}</span>` : `<span class="pill">${translate("En apprentissage")}</span>`}</div>
       <div class="kv"><div><span>${translate("7 jours")}</span><b>${fmtKwh(st.kwhWeek)}</b></div><div><span>${translate("Coût")}</span><b>${fmtEur(st.kwhWeek)}</b></div><div><span>${translate("Utilisations")}</span><b>${st.n}</b></div><div><span>${translate("Puissance")}</span><b>${fmtW(st.P)}</b></div></div>
       <div><div style="display:grid;grid-template-columns:repeat(${days},1fr);gap:6px;align-items:end;height:60px">${perDay.map((v, i) => `<div title="${dayLabel(d0 + i)} : ${fmtKwh(v)}" style="height:${v ? Math.max(5, v / mx * 100) : 0}%;background:${col(g)};border-radius:4px 4px 0 0;width:100%;max-width:24px;justify-self:center"></div>`).join("")}</div><div style="height:1px;background:var(--axis)"></div>
         <div style="display:grid;grid-template-columns:repeat(${days},1fr);font-size:10.5px;color:var(--muted);text-align:center;margin-top:3px">${perDay.map((v, i) => `<span>${fmtWeekday(dayStartMs(d0 + i))}</span>`).join("")}</div></div>
       ${confBar(st.conf, g)}
-      <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:13px">${translate("Catégorie")} <select data-cat-of="${g.id}" style="font:inherit;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--ink)"><option value="">${translate("Aucune")}</option>${(S.status.categories || []).map(c => `<option value="${c.id}" ${g.cat === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+      <label class="muted" style="display:flex;gap:8px;align-items:center;font-size:13px">${translate("Catégorie")} <select data-cat-of="${g.id}" style="font:inherit;padding:4px 8px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--ink)"><option value="">${translate("Aucune")}</option>${(S.status.categories || []).map(c => `<option value="${c.id}" ${g.cat === c.id ? "selected" : ""}>${esc(label(c.name))}</option>`).join("")}</select></label>
       ${category?.dash
-        ? `<div class="banner">${icon("check")}<div class="grow">${translate("Compté dans le tableau Énergie avec « <b>{0}</b> », pas une deuxième fois tout seul. Pour l'y mettre à part, change sa catégorie en « Aucune ».", esc(category.name))}</div></div>`
+        ? `<div class="banner">${icon("check")}<div class="grow">${translate("Compté dans le tableau Énergie avec « <b>{0}</b> », pas une deuxième fois tout seul. Pour l'y mettre à part, change sa catégorie en « Aucune ».", esc(label(category.name)))}</div></div>`
         : g.status === "valide" ? energyBlock(g) : ""}
       ${g.status === "valide" ? `<div class="ent">${(g.entities || []).map(id => `<div><b>${esc(id)}</b><span>${esc(stateOf(id))}</span></div>`).join("") || `<div>${translate("Capteurs en cours de création…")}</div>`}</div>`
         : `<div style="display:flex;gap:8px"><a class="btn sm" href="#/groupe/${g.id}">${translate("Voir les utilisations")}</a><button class="btn sm primary" data-val="${g.id}">${icon("check")} ${translate("Valider")}</button></div>`}
@@ -1089,7 +1091,7 @@ function pageRapport() {
     <div class="card tile"><div class="lbl">${translate("Consommation")}</div><div class="val">${nf1.format(tot)}<small>kWh</small></div><div class="foot">${translate("{0} sur {1} jour{2}", fmtEur(tot), ds.length, ds.length > 1 ? "s" : "")}</div></div>
     <div class="card tile"><div class="lbl">${translate("Attribuée à un appareil nommé")}</div><div class="val">${Math.round(named / tot * 100)}<small>%</small></div><div class="foot">${fmtKwh(named)}</div></div>
     <div class="card tile"><div class="lbl">${translate("Toujours allumé")}</div><div class="val">${nf0.format(baseW)}<small>W</small></div><div class="foot">${translate("{0} · {1} consommés par ce qui ne s'éteint jamais", fmtKwh(base), fmtEur(base))}</div></div>
-    <div class="card tile"><div class="lbl">${translate("Groupes à confirmer")}</div><div class="val">${hyps.length}</div><div class="foot">${ready.length ? ready.length + translate(" prêt(s) à devenir capteur") : translate("aucun prêt à valider")}</div></div>
+    <div class="card tile"><div class="lbl">${translate("Groupes à confirmer")}</div><div class="val">${hyps.length}</div><div class="foot">${ready.length ? translate("{0} prêt(s) à devenir capteur", ready.length) : translate("aucun prêt à valider")}</div></div>
   </div>
   ${(() => {
     // fiabilité mesurée : ce que le programme avait rangé tout seul, et ce que tu en as dit ensuite
@@ -1098,8 +1100,8 @@ function pageRapport() {
     return `<div class="banner" style="margin-top:16px">${icon(v.ok === v.n ? "check" : "alert")}<div class="grow"><b>${translate("Fiabilité mesurée sur tes réponses")}</b> ${translate("(30 jours) :")} <b>${translate("{0} juste{1} sur {2}", v.ok, v.ok > 1 ? "s" : "", v.n)}</b> ${translate("rangement{0} automatique{1} que tu as vérifié{2}.{3}", v.n > 1 ? "s" : "", v.n > 1 ? "s" : "", v.n > 1 ? "s" : "", v.errors.length ? translate(" Erreurs : {0}.", v.errors.map(x => translate("{0}, « {1} » au lieu de « {2} »", fmtWhen(x.start * 1000), esc(x.auto), esc(x.user || translate("pas reconnu")))).join(" ; ")) : "")}</div></div>`;
   })()}
   ${hyps.length || ready.length ? `<div class="section-t"><h2>${translate("Ce que le programme pense avoir trouvé")}</h2><span>${translate("réponds en un clic")}</span></div>
-  <div class="groups">${ready.map(g => `<div class="card hcard"><div class="gtitle"><div class="gicon" style="background:${col(g)}">${icon(gicon(g))}</div><div style="flex:1;min-width:0"><div class="q">${g.auto ? translate("Le programme pense que c'est : {0}", esc(g.name.toLowerCase())) : translate("{0} est prêt", esc(g.name))}</div><div class="muted" style="font-size:12.5px">${translate("{0} utilisations qui se ressemblent", gstats(g.id).n)}</div></div></div>${confBar(g.conf)}<div class="acts"><button class="btn sm primary" data-ok="${g.id}">${icon("check")} ${translate("C'est bon")}</button>${g.auto ? `<button class="btn sm" data-no="${g.id}">${translate("Non, c'est…")}</button>` : ""}<a class="btn sm" href="#/groupe/${g.id}">${translate("Voir")}</a></div></div>`).join("")}
-  ${hyps.map(g => { const st = gstats(g.id), h = hypDisplay(g); return `<div class="card hcard"><div class="gtitle"><div class="gicon" style="background:${col(g)}">${icon("help")}</div><div style="flex:1;min-width:0"><div class="q">${translate("Groupe {0}{1}", g.letter, h ? translate(" ressemble à : {0}", esc(h.toLowerCase())) : translate(" : appareil inconnu"))}</div><div class="muted" style="font-size:12.5px">${translate("{0} fois · {1} · {2}", st.n, fmtW(st.P), fmtDur(st.D))}</div></div></div><div class="chart mini" data-ov="${g.id}"></div><ul>${hypReasons(g, st).slice(0, 3).map(r => `<li>${esc(r)}</li>`).join("")}</ul>${confBar(st.conf, g)}<div class="acts">${h ? `<button class="btn sm primary" data-yes="${g.id}">${icon("check")} ${translate("Oui")}</button><button class="btn sm" data-no="${g.id}">${translate("Non, c'est…")}</button>` : `<button class="btn sm primary" data-no="${g.id}">${icon("edit")} ${translate("Nommer")}</button>`}<a class="btn sm ghost" href="#/groupe/${g.id}">${translate("Détails")}</a></div></div>`; }).join("")}</div>` : ""}
+  <div class="groups">${ready.map(g => `<div class="card hcard"><div class="gtitle"><div class="gicon" style="background:${col(g)}">${icon(gicon(g))}</div><div style="flex:1;min-width:0"><div class="q">${g.auto ? translate("Le programme pense que c'est : {0}", esc(lower(label(g.name)))) : translate("{0} est prêt", esc(label(g.name)))}</div><div class="muted" style="font-size:12.5px">${translate("{0} utilisations qui se ressemblent", gstats(g.id).n)}</div></div></div>${confBar(g.conf)}<div class="acts"><button class="btn sm primary" data-ok="${g.id}">${icon("check")} ${translate("C'est bon")}</button>${g.auto ? `<button class="btn sm" data-no="${g.id}">${translate("Non, c'est…")}</button>` : ""}<a class="btn sm" href="#/groupe/${g.id}">${translate("Voir")}</a></div></div>`).join("")}
+  ${hyps.map(g => { const st = gstats(g.id), h = hypDisplay(g); return `<div class="card hcard"><div class="gtitle"><div class="gicon" style="background:${col(g)}">${icon("help")}</div><div style="flex:1;min-width:0"><div class="q">${translate("Groupe {0}{1}", g.letter, h ? translate(" ressemble à : {0}", esc(lower(h))) : translate(" : appareil inconnu"))}</div><div class="muted" style="font-size:12.5px">${translate("{0} fois · {1} · {2}", st.n, fmtW(st.P), fmtDur(st.D))}</div></div></div><div class="chart mini" data-ov="${g.id}"></div><ul>${hypReasons(g, st).slice(0, 3).map(r => `<li>${esc(r)}</li>`).join("")}</ul>${confBar(st.conf, g)}<div class="acts">${h ? `<button class="btn sm primary" data-yes="${g.id}">${icon("check")} ${translate("Oui")}</button><button class="btn sm" data-no="${g.id}">${translate("Non, c'est…")}</button>` : `<button class="btn sm primary" data-no="${g.id}">${icon("edit")} ${translate("Nommer")}</button>`}<a class="btn sm ghost" href="#/groupe/${g.id}">${translate("Détails")}</a></div></div>`; }).join("")}</div>` : ""}
   <div class="grid g-2" style="margin-top:16px">
     <div class="card"><div class="card-h"><div><h2>${translate("Énergie par groupe")}</h2><p>${translate("{0} jour{1}, au prix de {2} €/kWh", ds.length, ds.length > 1 ? "s" : "", nfPrice.format(PRIX))}</p></div></div>
       ${keys.map(k => `<div class="hbar"><div class="nm"><span class="sw" style="background:${layerCol(k)}"></span><span>${esc(layerName(k))}</span></div><div class="trk"><div class="fill" style="width:${per[k] / mx * 100}%;background:${layerCol(k)}"></div></div><div class="v">${fmtKwh(per[k])} · ${fmtEur(per[k])}</div></div>`).join("")}
@@ -1117,7 +1119,7 @@ function pageRapport() {
     <div class="card"><h2>${translate("Ce qui a changé")}</h2><div class="changes" style="margin-top:10px">
       <div>${icon("spark")}<span><b>${translate("{0} nouveau{1} groupe{2}", newG, newG > 1 ? "x" : "", newG > 1 ? "s" : "")}</b> ${translate("repéré{0} cette semaine.", newG > 1 ? "s" : "")}</span></div>
       ${valid.length ? `<div>${icon("sensor")}<span><b>${valid.map(g => esc(gname(g))).join(", ")}</b> ${translate("reconnu{0} automatiquement.", valid.length > 1 ? "s" : "")}</span></div>` : ""}
-      ${atyG.map(g => `<div>${icon("alert")}<span><b>${esc(g.name)}</b> ${translate(": {0} utilisation(s) ne ressemblent pas aux autres. À vérifier.", members(g.id).filter(isAty).length)}</span></div>`).join("")}
+      ${atyG.map(g => `<div>${icon("alert")}<span><b>${esc(label(g.name))}</b> ${translate(": {0} utilisation(s) ne ressemblent pas aux autres. À vérifier.", members(g.id).filter(isAty).length)}</span></div>`).join("")}
       ${splits.map(g => { const sp = gstats(g.id).split; return `<div>${icon("split")}<span><b>${esc(gname(g))}</b> ${translate("semble avoir deux allures (environ {0} et {1}).", fmtW(sp.lowP), fmtW(sp.highP))}</span></div>`; }).join("")}
       <div>${icon("zap")}<span>${translate("Ce qui reste toujours allumé consomme environ")} <b>${nf0.format(baseW)} W</b>${translate(", soit environ {0} par an. C'est souvent la première piste d'économie.", fmtEur(baseW / 1000 * 24 * 365))}</span></div>
     </div></div>
@@ -1158,7 +1160,7 @@ async function render() {
     $$("[data-val]").forEach(b => b.onclick = () => validateModal(b.dataset.val));
     $$("[data-energy-on]").forEach(b => b.onclick = () => act({ action: "energy_add", gid: b.dataset.energyOn }, translate("« {0} » ajouté dans le tableau Énergie", gname(G(b.dataset.energyOn)))));
     $$("[data-energy-off]").forEach(b => b.onclick = () => act({ action: "energy_remove", gid: b.dataset.energyOff }, translate("« {0} » retiré du tableau Énergie", gname(G(b.dataset.energyOff)))));
-    const cname = cid => ((S.status.categories || []).find(c => c.id === cid) || {}).name || "";
+    const cname = cid => label(((S.status.categories || []).find(c => c.id === cid) || {}).name || "");
     $$("[data-cat-on]").forEach(b => b.onclick = () => act({ action: "cat_dash", cid: b.dataset.catOn, on: true }, translate("« {0} » ajouté dans le tableau Énergie", cname(b.dataset.catOn))));
     $$("[data-cat-off]").forEach(b => b.onclick = () => act({ action: "cat_dash", cid: b.dataset.catOff, on: false }, translate("« {0} » retiré du tableau Énergie", cname(b.dataset.catOff))));
     $$("[data-cat-of]").forEach(b => b.onchange = () => act({ action: "cat_set", gid: b.dataset.catOf, cid: b.value || null }, b.value ? translate("« {0} » rangé dans « {1} »", gname(G(b.dataset.catOf)), cname(b.value)) : translate("« {0} » sans catégorie", gname(G(b.dataset.catOf)))));
@@ -1207,6 +1209,7 @@ function introModal() {
 export function start(h, localization) {
   hass = h;
   const { locale } = localization;
+  language = localization.language;
   translate = localization.translate;
   const number = (min, max = min) => new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
   [nf0, nf1, nf2, nfTick, nfPrice] = [number(0), number(1), number(2), number(0, 1), number(0, 5)];

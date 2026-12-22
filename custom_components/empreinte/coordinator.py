@@ -18,17 +18,21 @@ from homeassistant.util import dt as dt_util
 
 from . import engine
 from .engine import engine_median
+from .labels import appliance_name, canonical, category_name, display_name, language, text
 from .const import (APPLIANCE_TIPS, CLIM_LAG_KWH, PROGRAMME_GAP_S, TIP_IDS, CLIM_MAX_W, VEILLE_NAME, HYP_MIN_DAYS, HYP_MIN_N, HYP_MIN_SCORE, AUTO_NAME_COHERENCE, AUTO_NAME_DAYS, AUTO_NAME_MARGIN, AUTO_NAME_MIN, AUTO_NAME_SCORE, BACKFILL_DAYS, CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SHARED, CONF_SOLAR_KWC, CONF_SOLAR_TILT, CONF_SOLAR_AZIMUTH, CONF_SOLAR_SELL, CONF_SOLAR_PVGIS, CONF_POWER_ENTITY, DATA_DIR, DB_FILE, DOMAIN,
                     EVENTS_SENT_DAYS, PROCESS_EVERY_S, SAMPLES_KEEP_DAYS)
 from . import solar
-from .shared import ON_W as SHARED_ON_W, SharedPlugs
+from .shared import ON_W as SHARED_ON_W, SharedPlugs, kind_of
 from .store import Store
 
 # Catégories : des appareils comptés ensemble, choisies par l'utilisateur. La première, « Électroménager »,
 # reçoit d'office le four, les plaques, le lave-vaisselle, le lave-linge et le sèche-linge (une confusion entre
 # four et plaques, ou entre lave-linge et lave-vaisselle, ne fausse pas leur total). Pas la cafetière, la bouilloire…
 DEFAULT_CATS = [{"id": "menager", "name": "Électroménager", "dash": False, "since": None, "total": 0.0}]
-MENAGER_RE = re.compile(r"lave[- ]?linge|lave[- ]?vaisselle|s[eè]che[- ]?linge|plaque|\bfour\b(?!.*micro)", re.I)
+MENAGER_RE = re.compile(
+    r"lave[- ]?linge|lave[- ]?vaisselle|s[eè]che[- ]?linge|plaque|\bfour\b(?!.*micro)"
+    r"|backofen|kochfeld|(?<!microwave )\boven\b|\bhob\b|cooktop|\bhorno\b|placa de co[cz]|\bforno\b(?!.*micro)|piano cottura|kookplaat",
+    re.I)
 
 _LOGGER = logging.getLogger(__name__)
 PROFILE_MAX_POINTS = 120
@@ -786,18 +790,18 @@ class Coordinator:
         for sid, name in devs:
             rows.append({"nom": name, "kwh": await since_frm(sid), "an": await per_year(sid, since.get(sid, first))})
         if self.fridge_kwh:
-            rows.append({"nom": "Frigo (estimé)", "kwh": await since_frm("sensor.empreinte_bilan_frigo_energie"),
+            rows.append({"nom": text(self, "Frigo (estimé)"), "kwh": await since_frm("sensor.empreinte_bilan_frigo_energie"),
                          "an": self.fridge_kwh})
         veille = await self._veille_w(rec, statistics_during_period, now)
         if veille:
             self.lines["veille_w"] = veille
         if self.lines.get("veille_w"):
-            rows.append({"nom": VEILLE_NAME, "kwh": await since_frm("sensor.empreinte_bilan_veille_energie"),
+            rows.append({"nom": text(self, VEILLE_NAME), "kwh": await since_frm("sensor.empreinte_bilan_veille_energie"),
                          "an": self.lines["veille_w"] * 8.76})
         # le non identifié sur un an : la maison moins tout le reste (les parts font bien 100 %)
         house_an = await per_year(house, first) if house else None
         rest_an = max(house_an - sum(r["an"] or 0 for r in rows), 0) if house_an is not None else None
-        rows.append({"nom": "Non identifié", "kwh": await since_frm("sensor.empreinte_bilan_reste_energie"), "an": rest_an})
+        rows.append({"nom": text(self, "Non identifié"), "kwh": await since_frm("sensor.empreinte_bilan_reste_energie"), "an": rest_an})
         # après « repartir de zéro », les parts se lisent sur ce qui a été mesuré depuis (les nouvelles lignes n'ont pas
         # encore de rythme sur un an, et le non identifié garderait l'ancien, celui d'avant ces lignes)
         key = "an" if house_an is not None and frm is start else "kwh"
@@ -813,10 +817,11 @@ class Coordinator:
                 "novembre", "décembre"][now.month - 1]
         jan1 = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
         day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        mois = text(self, mois)
         periode = f"{mois} {now.year}"
         if frm is not start:
             loc = dt_util.as_local(frm)
-            periode = f"depuis le {loc.day} {mois} à {loc.hour} h {loc.minute:02d}"
+            periode = text(self, "depuis le {0.day} {1} à {0.hour} h {0.minute:02d}", loc, mois)
         self.ranking = {"t": time.time(), "periode": periode, "depuis": frm.timestamp(), "lignes": rows,
                         "an_eur": round(house_an * price) if house_an is not None else None,
                         # toute la maison, lue dans les mêmes statistiques que les graphiques, pour l'onglet Énergie
@@ -856,8 +861,8 @@ class Coordinator:
             if r["start"] >= day.timestamp() - 6 * 86400 and nom and len(uses) < 10:
                 loc = dt_util.as_local(dt_util.utc_from_timestamp(r["start"]))
                 d = (day.date() - loc.date()).days
-                jour = "aujourd'hui" if d == 0 else "hier" if d == 1 else f"le {loc.day:02d}/{loc.month:02d}"
-                uses.append({"nom": nom, "jour": jour, "debut": f"{loc.hour} h {loc.minute:02d}", "kwh": round(r["wh"] / 1000, 2),
+                jour = text(self, "aujourd'hui") if d == 0 else text(self, "hier") if d == 1 else text(self, "le {0:%d/%m}", loc)
+                uses.append({"nom": appliance_name(self, nom), "jour": jour, "debut": f"{loc.hour} h {loc.minute:02d}", "kwh": round(r["wh"] / 1000, 2),
                              "eur": round(r["wh"] / 1000 * price, 2), "minutes": round((r["end"] - r["start"]) / 60)})
         self.ranking["couts"], self.ranking["utilisations"] = couts, uses
         # Heure par heure, ce mois-ci : ce que la maison tire en moyenne à chaque heure de la journée (Wh), pour voir
@@ -878,7 +883,7 @@ class Coordinator:
         self.ranking["heures"] = heures
         # La nuit, la semaine, les tarifs et le solaire : lus dans les statistiques horaires des 14 derniers jours
         rest_sid, veille_sid = "sensor.empreinte_bilan_reste_energie", "sensor.empreinte_bilan_veille_energie"
-        label = {**{sid: name for sid, name in devs}, veille_sid: VEILLE_NAME, rest_sid: "Non identifié"}
+        label = {**{sid: name for sid, name in devs}, veille_sid: text(self, VEILLE_NAME), rest_sid: text(self, "Non identifié")}
         try:
             H = await rec.async_add_executor_job(statistics_during_period, self.hass, utc_ts(now.timestamp() - 14 * 86400), None,
                                                  set(label) | ({house} if house else set()), "hour", None, {"change"})
@@ -1056,11 +1061,10 @@ class Coordinator:
         # 1. les veilles permanentes : mesurées au plus bas des nuits
         vw = self.lines.get("veille_w") or 0
         if vw >= 15:
-            tips.append({"id": "veilles", "icone": "mdi:power-sleep", "titre": "Veilles permanentes",
-                         "constat": f"{round(vw)} W jour et nuit, soit {round(vw * 8.76 * price)} € par an",
-                         "conseil": "Une multiprise à interrupteur (ou une prise connectée) derrière la télé et sa box : chaque 10 W coupés la nuit et en journée font gagner "
-                                    f"{round(10 * 8.76 * price)} € par an. Elle coûte 10 à 15 € : rentabilisée en moins d'un an.",
-                         "eur_an": round(vw / 2 * 8.76 * price), "base": "si la moitié de ces veilles peut être coupée", "sur": False})
+            tips.append({"id": "veilles", "icone": "mdi:power-sleep", "titre": text(self, "Veilles permanentes"),
+                         "constat": text(self, '{} W jour et nuit, soit {} € par an', round(vw), round(vw * 8.76 * price)),
+                         "conseil": text(self, "Une multiprise à interrupteur (ou une prise connectée) derrière la télé et sa box : chaque 10 W coupés la nuit et en journée font gagner {} € par an. Elle coûte 10 à 15 € : rentabilisée en moins d'un an.", round(10 * 8.76 * price)),
+                         "eur_an": round(vw / 2 * 8.76 * price), "base": text(self, "si la moitié de ces veilles peut être coupée"), "sur": False})
         # 2. le PC allumé sans jouer (entre 10 et 110 W) : mesuré par sa prise
         if self.measured:
             rows = await self.hass.async_add_executor_job(self.store.samples, ts - 7 * 86400, ts)
@@ -1073,10 +1077,10 @@ class Coordinator:
             if tot > 3 * 86400:
                 h_day = idle / tot * 24
                 if h_day >= 1:
-                    tips.append({"id": "pc", "icone": "mdi:desktop-tower-monitor", "titre": "PC allumé au repos",
-                                 "constat": f"{h_day:.1f} h par jour vers 80 W sans jeu, soit {round(h_day * 0.08 * 365 * price)} € par an".replace(".", ","),
-                                 "conseil": "Régler la mise en veille automatique après 15 min sans utilisation (Windows : Paramètres → Système → Alimentation).",
-                                 "eur_an": round(h_day / 2 * 0.08 * 365 * price), "base": "si la moitié de ces heures était sans toi devant", "sur": False})
+                    tips.append({"id": "pc", "icone": "mdi:desktop-tower-monitor", "titre": text(self, "PC allumé au repos"),
+                                 "constat": text(self, '{:.1f} h par jour vers 80 W sans jeu, soit {} € par an', h_day, round(h_day * 0.08 * 365 * price)),
+                                 "conseil": text(self, "Régler la mise en veille automatique après 15 min sans utilisation (Windows : Paramètres → Système → Alimentation)."),
+                                 "eur_an": round(h_day / 2 * 0.08 * 365 * price), "base": text(self, "si la moitié de ces heures était sans toi devant"), "sur": False})
         # 3. la clim en chauffage : 1 °C de moins ≈ 7 % de chauffage en moins (ADEME)
         # (sur les jours où elle a vraiment chauffé : elle vient peut-être juste d'être allumée pour l'hiver)
         heating = [x for x in await daily(self.clim_energy, utc(ts - 15 * 86400), None) if x >= 0.3] if self.clim_energy else []
@@ -1084,13 +1088,12 @@ class Coordinator:
             per_month = sum(heating) / len(heating) * 30
             st = self.hass.states.get(self.climate_entity) if self.climate_entity else None
             target = st.attributes.get("temperature") if st else None
-            tips.append({"id": "clim", "icone": "mdi:thermometer-minus", "titre": "Climatisation",
-                         "constat": f"≈ {per_month:.0f} kWh par mois de chauffe, soit {round(per_month * price)} € par mois",
-                         "conseil": f"Régler 1 °C plus bas{f' ({target - 1:g} °C au lieu de {target:g} °C)'.replace('.', ',') if target else ''} : environ 7 % de chauffage en moins (ADEME). "
-                                    "La nuit ou en ton absence, 16-17 °C suffisent.",
-                         "eur_an": round(per_month * 0.07 * 5 * price), "base": "1 °C de moins, sur 5 mois de chauffe", "sur": True})
+            tips.append({"id": "clim", "icone": "mdi:thermometer-minus", "titre": text(self, "Climatisation"),
+                         "constat": text(self, '≈ {:.0f} kWh par mois de chauffe, soit {} € par mois', per_month, round(per_month * price)),
+                         "conseil": text(self, 'Régler 1 °C plus bas{} : environ 7 % de chauffage en moins (ADEME). La nuit ou en ton absence, 16-17 °C suffisent.', text(self, ' ({:g} °C au lieu de {:g} °C)', target - 1, target) if target else ''),
+                         "eur_an": round(per_month * 0.07 * 5 * price), "base": text(self, "1 °C de moins, sur 5 mois de chauffe"), "sur": True})
         # 4. le chauffage de la salle de bain : une résistance, 3 à 4 fois moins efficace que la clim
-        heat = [e for e in self.evs if self.groups.get(e.gid, {}).get("name") == "Chauffage salle de bain" and self.rows[e.id]["start"] > ts - 30 * 86400]
+        heat = [e for e in self.evs if canonical(self.groups.get(e.gid, {}).get("name")) == "Chauffage salle de bain" and self.rows[e.id]["start"] > ts - 30 * 86400]
         if len(heat) >= 5:
             seen = min((r["start"] for r in self.rows.values()), default=ts - 30 * 86400)      # (moins de 30 jours mesurés)
             n_day = len(heat) / max(1, min(30, (ts - seen) / 86400))
@@ -1098,15 +1101,15 @@ class Coordinator:
             p_med = engine.engine_median([e.f["P"] for e in heat])
             d_med = engine.engine_median([e.f["D"] for e in heat])
             save = n_day * 365 * p_med * 300 / 3600 / 1000 * price
-            tips.append({"id": "chauffage", "icone": "mdi:radiator", "titre": "Chauffage salle de bain",
-                         "constat": f"{n_day:.1f} fois par jour, {round(d_med / 60)} min à {round(p_med)} W, soit {round(n_day * 365 * p_med * d_med / 3600 / 1000 * price)} € par an".replace(".", ","),
-                         "conseil": "5 minutes de moins à chaque fois (l'allumer juste avant la douche, l'éteindre en sortant).",
-                         "eur_an": round(save), "base": "5 min de moins par utilisation", "sur": True})
+            tips.append({"id": "chauffage", "icone": "mdi:radiator", "titre": text(self, "Chauffage salle de bain"),
+                         "constat": text(self, '{:.1f} fois par jour, {} min à {} W, soit {} € par an', n_day, round(d_med / 60), round(p_med), round(n_day * 365 * p_med * d_med / 3600 / 1000 * price)),
+                         "conseil": text(self, "5 minutes de moins à chaque fois (l'allumer juste avant la douche, l'éteindre en sortant)."),
+                         "eur_an": round(save), "base": text(self, "5 min de moins par utilisation"), "sur": True})
         # 5. les appareils reconnus : le bon programme ou le bon geste (ordres de grandeur de l'ADEME), sur leur vraie consommation
         seen = min((r["start"] for r in self.rows.values()), default=ts - 30 * 86400)
         span = max(1, min(30, (ts - seen) / 86400))
         for gid_name, tid, icon, pct, geste, base in APPLIANCE_TIPS:
-            evs = [e for e in self.evs if self.groups.get(e.gid, {}).get("name") == gid_name and self.rows[e.id]["start"] > ts - 30 * 86400]
+            evs = [e for e in self.evs if canonical(self.groups.get(e.gid, {}).get("name")) == gid_name and self.rows[e.id]["start"] > ts - 30 * 86400]
             if len(evs) < 2:
                 continue
             kwh_year = sum(e.f["wh"] for e in evs) / 1000 / span * 365
@@ -1115,9 +1118,9 @@ class Coordinator:
             uses = self._programmes(evs, PROGRAMME_GAP_S.get(gid_name, 5400))
             per_week = uses / span * 7
             per_use = sum(e.f["wh"] for e in evs) / uses / 1000
-            tips.append({"id": tid, "icone": icon, "titre": gid_name,
-                         "constat": f"{per_week:.1f} fois par semaine, {per_use * price:.2f} € à chaque fois, soit {round(kwh_year * price)} € par an".replace(".", ","),
-                         "conseil": geste, "eur_an": round(kwh_year * pct * price), "base": base, "sur": False})
+            tips.append({"id": tid, "icone": icon, "titre": text(self, gid_name),
+                         "constat": text(self, '{:.1f} fois par semaine, {:.2f} € à chaque fois, soit {} € par an', per_week, per_use * price, round(kwh_year * price)),
+                         "conseil": text(self, geste), "eur_an": round(kwh_year * pct * price), "base": text(self, base), "sur": False})
         tips.sort(key=lambda x: -x["eur_an"])
         # Ce mois-ci comparé au précédent : par jour, pour comparer des mois pas encore finis
         # (par jour, et pour chaque ligne sur ses propres jours de mesure : une ligne ajoutée en cours de mois ne fausse rien)
@@ -1142,7 +1145,7 @@ class Coordinator:
                     lines.append({"nom": name, "jour": round(a, 2), "avant": round(b, 2), "ecart": round(a - b, 2)})
             lines.sort(key=lambda x: x["ecart"])
             mois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
-            comp = {"mois": mois[now.month - 1], "mois_avant": mois[p0.month - 1], "jour": round(cur, 2), "avant": round(prev or 0, 2),
+            comp = {"mois": text(self, mois[now.month - 1]), "mois_avant": text(self, mois[p0.month - 1]), "jour": round(cur, 2), "avant": round(prev or 0, 2),
                     "pct": round(cur / prev * 100 - 100) if prev else None, "jours": round(d_cur, 1), "jours_avant": d_prev,
                     "eur_jour": round(cur * price, 2), "eur_avant": round((prev or 0) * price, 2), "lignes": lines}
         self.advice = {"t": ts, "conseils": tips, "total": sum(t["eur_an"] for t in tips), "comparaison": comp}
@@ -1362,18 +1365,18 @@ class Coordinator:
                 en = next((i for i in ids if i.endswith("_energie")), None)
                 # l'électroménager dans le tableau Énergie : ses appareils n'y sont pas une deuxième fois
                 if g["status"] == "valide" and g.get("energy_dash") and en and not self._cat(self.cat_of(gid)).get("dash"):
-                    want[en] = (g["name"] or f"Groupe {g['letter']}", next((i for i in ids if i.endswith("_puissance")), None))
+                    want[en] = (display_name(self, g) or text(self, "Groupe {}", g["letter"]), next((i for i in ids if i.endswith("_puissance")), None))
             for c in self.cats:
                 ids = self.entity_ids("cat:" + c["id"])
                 en = next((i for i in ids if i.endswith("_energie")), None)
                 if c["dash"] and en:
-                    want[en] = (c["name"], next((i for i in ids if i.endswith("_puissance")), None))
+                    want[en] = (category_name(self, c), next((i for i in ids if i.endswith("_puissance")), None))
             for eid, n in self.shared.appliances():
                 key = self.shared.key(eid, n)
                 ids = self.entity_ids("sh:" + key)
                 en = next((i for i in ids if i.endswith("_energie")), None)
                 if key in self.shared.dash and en:
-                    want[en] = (n, next((i for i in ids if i.endswith("_puissance")), None))
+                    want[en] = (appliance_name(self, n), next((i for i in ids if i.endswith("_puissance")), None))
             ours = lambda sid: sid.startswith("sensor.empreinte_") and sid.endswith("_energie")
             nxt = []
             for d in cur:
@@ -1482,16 +1485,17 @@ class Coordinator:
     def _pause_max(name: str) -> float:
         """Pause la plus longue avant de considérer l'appareil éteint : longue pour ceux qui chauffent en plusieurs fois."""
         # lave-vaisselle : sa 2e chauffe peut venir environ 1 h 30 après la 1re (lavage puis rinçage chaud)
-        if re.search(r"vaisselle", name or "", re.I):
+        kind = kind_of(name)
+        if kind == "lave_vaisselle":
             return 105 * 60
-        return 75 * 60 if re.search(r"linge|s[eè]che", name or "", re.I) else 10 * 60
+        return 75 * 60 if kind or re.search(r"linge|s[eè]che", name or "", re.I) else 10 * 60
 
     def _pause_now(self, tr) -> float:
         """Pause admise maintenant pour ce suivi : celle de l'appareil (un suivi commencé avant une mise à jour garde
         au moins la nouvelle valeur). Un lave-vaisselle qui a déjà fait ses 2 chauffes finit par son séchage, sans
         chauffer : 20 min sans rien et c'est fini (sinon sa carte resterait affichée 1 h 45 de trop)."""
         p = max(tr["pause_max"], self._pause_max(tr["name"]))
-        if re.search(r"vaisselle", tr["name"] or "", re.I) and len(tr.get("ivs") or []) >= 2:
+        if kind_of(tr["name"]) == "lave_vaisselle" and len(tr.get("ivs") or []) >= 2:
             p = 20 * 60
         return p
 
@@ -1628,7 +1632,7 @@ class Coordinator:
             return None
         if "cat" in g:
             return g["cat"] if self._cat(g["cat"]) else None
-        return "menager" if self._cat("menager") and MENAGER_RE.search(g["name"]) else None
+        return "menager" if self._cat("menager") and (MENAGER_RE.search(g["name"]) or language(self) != "fr" and kind_of(g["name"])) else None
 
     def _cats_update(self):
         """Énergie de chaque catégorie depuis son ajout dans le tableau Énergie. Elle ne baisse jamais (compteur du
@@ -2377,7 +2381,7 @@ class Coordinator:
         if kind.startswith("user:"):
             return     # ressemble à un appareil déjà nommé : c'est à l'utilisateur de fusionner
         label = self.label(kind)
-        if any(o.get("name") == label for o in self.groups.values()):
+        if any(canonical(o.get("name")) == canonical(label) for o in self.groups.values()):
             return
         g["name"], g["status"], g["auto"] = label, "nomme", True
         _LOGGER.info("Empreinte : groupe %s nommé automatiquement « %s » (%.0f %%)", g["letter"], label, score * 100)
@@ -2419,6 +2423,13 @@ class Coordinator:
                           copy.deepcopy(self.pending), dict(self.hints), set(self.doubts)))
         del self.undo[:-20]
 
+    def _same_name(self, name: str) -> str:
+        """Le même appareil écrit dans une autre langue (« Dishwasher » pour « Lave-vaisselle ») rejoint celui qui existe."""
+        names = [g["name"] for g in self.groups.values() if g.get("name")]
+        if any(n.lower() == name.strip().lower() for n in names):
+            return name
+        return next((n for n in names if canonical(n) == canonical(name.strip())), name)
+
     def _action(self, msg):
         a = msg["action"]
         if a.startswith("shared_"):                    # à part : pas dans la pile d'annulation des appareils de la courbe
@@ -2428,6 +2439,8 @@ class Coordinator:
             self.ranking = {}
             self.store.set_meta("lines", self.lines)
             return
+        if a in ("label", "maybe", "label_now", "label_at") and msg.get("name"):
+            msg = {**msg, "name": self._same_name(msg["name"])}
         self._ranged = False                          # chaque réponse sert aussi aux utilisations passées encore incertaines
         if a == "undo":
             if not self.undo:
@@ -2550,11 +2563,11 @@ class Coordinator:
             # « Retirer » (ou « Remettre ») un ajout faux dans le tableau Énergie
             self._undo_energy(msg["lid"], back=a == "energy_redo")
         elif a == "cat_create":
-            self.cats.append({"id": f"c{int(time.time() * 1000)}", "name": msg["name"].strip()[:40] or "Catégorie",
+            self.cats.append({"id": f"c{int(time.time() * 1000)}", "name": msg["name"].strip()[:40] or text(self, "Catégorie"),
                               "dash": False, "since": None, "total": 0.0})
             self.store.set_meta("categories", self.cats)
         elif a == "cat_rename":
-            self._cat(msg["cid"])["name"] = msg["name"].strip()[:40] or "Catégorie"
+            self._cat(msg["cid"])["name"] = msg["name"].strip()[:40] or text(self, "Catégorie")
             self.store.set_meta("categories", self.cats)
             self.hass.loop.call_soon_threadsafe(self._rename_device, "cat:" + msg["cid"], self._cat(msg["cid"])["name"])
         elif a == "cat_delete":
@@ -2592,7 +2605,7 @@ class Coordinator:
                 if e.gid == gid and e.f["P"] < msg["thr"]:
                     e.gid, e.pinned = ng["id"], True
             if g["name"]:
-                ng["name"], ng["status"] = g["name"] + " (niveau bas)", "nomme"
+                ng["name"], ng["status"] = display_name(self, g) + text(self, " (niveau bas)"), "nomme"
         elif a == "validate":
             # « Valider » : capteurs créés ET ajouté dans le tableau Énergie (tableau Énergie), sauf s'il y est déjà compté
             # avec sa catégorie (jamais deux fois). « Retirer » dans Appareils l'enlève.
@@ -2629,6 +2642,8 @@ class Coordinator:
     def _label(self, ids: set, name: str, judge: bool = False):
         name = name.strip()[:40]
         g = next((x for x in self.groups.values() if (x.get("name") or "").lower() == name.lower()), None)
+        if g is None:
+            g = next((x for x in self.groups.values() if x.get("name") and canonical(x["name"]) == canonical(name)), None)
         if g is None:
             g = self._new_group()
             g["name"], g["status"] = name, "nomme"
@@ -2889,8 +2904,8 @@ class Coordinator:
         dev_reg = dr.async_get(self.hass)
         for gid, g in self.groups.items():
             dev = self._device(gid)
-            if dev and g["name"] and dev.name != g["name"]:
-                dev_reg.async_update_device(dev.id, name=g["name"])
+            if dev and g["name"] and dev.name != display_name(self, g):
+                dev_reg.async_update_device(dev.id, name=display_name(self, g))
 
     @callback
     def _drop_old_shared(self, want: set):

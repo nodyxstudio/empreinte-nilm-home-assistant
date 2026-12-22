@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 1.5.0
+
+- **Empreinte parle votre langue** : anglais, allemand, espagnol, italien, néerlandais et portugais, en plus du français. Le panneau suit la langue de votre profil Home Assistant ; les noms de capteurs, les conseils, le classement et les écrans de réglage aussi. Une langue pas encore traduite s'affiche en anglais.
+- Les appareils sont compris dans toutes ces langues : « Waschmaschine », « Dishwasher » ou « Lavavajillas » ont les mêmes réglages de départ que « Lave-linge » ou « Lave-vaisselle », et rejoignent l'appareil déjà connu au lieu d'en créer un deuxième.
+- Rien ne change en français. Les identifiants des capteurs et les noms que vous avez choisis ne bougent pas.
+- Empreinte est proposé dans HACS dans tous les pays.
+- Merci à **@rikbootsman** (traduction anglaise du panneau, et la méthode qui sert à toutes les langues) et à **@fc2800** (traduction allemande et noms de capteurs traduits).
+
 ## 1.4.0
 
 - **Programme en cours** (lave-vaisselle, four, plaques… reconnus sur le compteur) : `binary_sensor.empreinte_programme_<appareil>` reste allumé du démarrage à la fin du programme, **pauses entre deux chauffes comprises** (« en marche » s'éteint dès que la résistance se coupe). Il donne l'heure de début, la durée, les kWh, le prix et la fin prévue ; `sensor.empreinte_programme_<appareil>_puissance` donne la puissance de la chauffe (0 pendant les pauses).

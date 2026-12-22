@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Empreinte",
+        "description": "Scegli il sensore che dà la **potenza totale della casa** in watt: contatore Linky (ZLinky, Lixee, TIC…), Shelly EM, pinza amperometrica… Empreinte lavora solo su questa curva; nulla esce dal tuo Home Assistant.",
+        "data": {
+          "power_entity": "Sensore di potenza della casa"
+        },
+        "data_description": {
+          "power_entity": "Potenza totale di tutta la casa in tempo reale (W), aggiornata ogni pochi secondi."
+        }
+      }
+    },
+    "error": {
+      "not_found": "Questo sensore non esiste o non è ancora disponibile."
+    },
+    "abort": {
+      "already_configured": "Empreinte è già installato."
+    }
+  },
+  "options": {
+    "step": {
+      "reglages": {
+        "title": "Impostazioni di Empreinte",
+        "description": "Tutto è facoltativo. Lascia vuoto ciò che non riguarda la tua casa.",
+        "data": {
+          "measured": "Prese smart che misurano già un apparecchio",
+          "climate_entity": "Climatizzatore / pompa di calore",
+          "climate_energy": "Il suo contatore di energia",
+          "fridge_kwh_year": "Consumo del frigorifero",
+          "solar_kwc": "Pannelli solari (kWp)",
+          "solar_tilt": "Inclinazione dei pannelli",
+          "solar_azimuth": "Orientamento dei pannelli",
+          "solar_sell": "Prezzo di vendita dell'eccedenza",
+          "solar_pvgis": "Usa PVGIS (più preciso)",
+          "extra_lines": "Altri contatori di energia stimati"
+        },
+        "data_description": {
+          "measured": "La loro potenza viene sottratta prima dell'analisi (PC, TV…): questi apparecchi non vengono mai scambiati per altro.",
+          "climate_entity": "Quando è in funzione, il compressore fa salire e scendere la curva: Empreinte ignora questi piccoli gradini invece di inventare apparecchi.",
+          "climate_energy": "Il suo contatore di kWh, se esiste: avrà la sua riga nel bilancio giornaliero.",
+          "fridge_kwh_year": "kWh all'anno, dall'etichetta energetica. Troppo discreto per vedersi sulla curva, viene stimato e tolto dal «non identificato». 0 = nessuna stima.",
+          "solar_kwc": "Potenza dei pannelli solari, installati o in progetto (ad esempio 3,2). Empreinte stima la produzione annua, quanto la casa consumerebbe direttamente e il risparmio. 0 = nessuno.",
+          "solar_tilt": "In gradi (circa 30 per un normale tetto in tegole, 0 = in piano).",
+          "solar_azimuth": "In gradi da sud: 0 = sud, -90 = est, 90 = ovest.",
+          "solar_sell": "In € per kWh venduto alla rete (0 se non lo vendi).",
+          "solar_pvgis": "Produzione ora per ora su più anni di sole misurato via satellite (Commissione europea). Invia una sola volta la posizione della casa, arrotondata a circa 1 km.",
+          "extra_lines": "Ad esempio contatori Powercalc (lampade, router, allarme): tolti dal «non identificato» nel bilancio, mai aggiunti alla dashboard Energia."
+        }
+      },
+      "init": {
+        "title": "Impostazioni di Empreinte",
+        "menu_options": {
+          "reglages": "Impostazioni (prese misurate, clima, frigorifero, contatori stimati)",
+          "prises": "Prese condivise da più apparecchi"
+        }
+      },
+      "prises": {
+        "title": "Prese condivise",
+        "description": "Una presa smart che alimenta più apparecchi **mai accesi insieme** (ad esempio lavatrice e asciugatrice). Empreinte legge la curva della presa e riconosce quale ha funzionato.\n\nPrese già impostate:\n{current}",
+        "data": {
+          "shared_plug": "Aggiungi o modifica una presa",
+          "shared_names": "Gli apparecchi collegati",
+          "shared_remove": "Rimuovi queste prese"
+        },
+        "data_description": {
+          "shared_plug": "Il sensore di potenza (W) della presa smart.",
+          "shared_names": "I loro nomi, separati da virgole: «Lavatrice, Asciugatrice». Lavatrice, asciugatrice e lavastoviglie sono riconosciute da subito; per gli altri, conferma un programma di ciascuno nel pannello di Empreinte.",
+          "shared_remove": "I loro sensori Empreinte spariscono da Home Assistant."
+        }
+      }
+    },
+    "error": {
+      "names_needed": "Indica i nomi degli apparecchi collegati alla presa.",
+      "plug_needed": "Scegli la presa smart.",
+      "house_sensor": "Questo è il sensore di tutta la casa, non una presa."
+    }
+  }
+}

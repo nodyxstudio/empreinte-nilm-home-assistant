@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Empreinte",
+        "description": "Elige el sensor que da la **potencia total de la casa** en vatios: contador Linky (ZLinky, Lixee, TIC…), Shelly EM, pinza amperimétrica… Empreinte trabaja solo con esta curva; nada sale de tu Home Assistant.",
+        "data": {
+          "power_entity": "Sensor de potencia de la casa"
+        },
+        "data_description": {
+          "power_entity": "Potencia total de toda la casa en directo (W), actualizada cada pocos segundos."
+        }
+      }
+    },
+    "error": {
+      "not_found": "Este sensor no existe o todavía no está disponible."
+    },
+    "abort": {
+      "already_configured": "Empreinte ya está instalado."
+    }
+  },
+  "options": {
+    "step": {
+      "reglages": {
+        "title": "Ajustes de Empreinte",
+        "description": "Todo es opcional. Deja vacío lo que no corresponda a tu casa.",
+        "data": {
+          "measured": "Enchufes inteligentes que ya miden un aparato",
+          "climate_entity": "Aire acondicionado / bomba de calor",
+          "climate_energy": "Su contador de energía",
+          "fridge_kwh_year": "Consumo de la nevera",
+          "solar_kwc": "Paneles solares (kWp)",
+          "solar_tilt": "Inclinación de los paneles",
+          "solar_azimuth": "Orientación de los paneles",
+          "solar_sell": "Precio de venta del excedente",
+          "solar_pvgis": "Usar PVGIS (más preciso)",
+          "extra_lines": "Otros contadores de energía estimados"
+        },
+        "data_description": {
+          "measured": "Su potencia se resta antes del análisis (PC, tele…): estos aparatos nunca se confunden con otra cosa.",
+          "climate_entity": "Cuando funciona, su compresor hace subir y bajar la curva: Empreinte ignora esos pequeños escalones en lugar de inventar aparatos.",
+          "climate_energy": "Su propio contador de kWh, si existe: tendrá su línea en el balance diario.",
+          "fridge_kwh_year": "kWh al año, según su etiqueta energética. Demasiado discreta para verse en la curva, se estima y se resta de «sin identificar». 0 = no se estima.",
+          "solar_kwc": "Potencia de tus paneles solares, instalados o en proyecto (por ejemplo 3,2). Empreinte estima su producción anual, lo que la casa consumiría directamente y el ahorro. 0 = ninguno.",
+          "solar_tilt": "En grados (unos 30 para un tejado normal, 0 = plano).",
+          "solar_azimuth": "En grados desde el sur: 0 = sur, -90 = este, 90 = oeste.",
+          "solar_sell": "En € por kWh vendido a la red (0 si no lo vendes).",
+          "solar_pvgis": "Producción hora por hora con varios años de sol medido por satélite (Comisión Europea). Envía una sola vez la posición de la casa, redondeada a 1 km aproximadamente.",
+          "extra_lines": "Por ejemplo contadores Powercalc (lámparas, router, alarma): se restan de «sin identificar» en el balance, nunca se añaden al panel de Energía."
+        }
+      },
+      "init": {
+        "title": "Ajustes de Empreinte",
+        "menu_options": {
+          "reglages": "Ajustes (enchufes medidos, clima, nevera, contadores estimados)",
+          "prises": "Enchufes compartidos por varios aparatos"
+        }
+      },
+      "prises": {
+        "title": "Enchufes compartidos",
+        "description": "Un enchufe inteligente que alimenta varios aparatos que **nunca funcionan a la vez** (por ejemplo la lavadora y la secadora). Empreinte lee la curva del enchufe y reconoce cuál ha funcionado.\n\nEnchufes ya configurados:\n{current}",
+        "data": {
+          "shared_plug": "Añadir o modificar un enchufe",
+          "shared_names": "Los aparatos conectados",
+          "shared_remove": "Quitar estos enchufes"
+        },
+        "data_description": {
+          "shared_plug": "El sensor de potencia (W) del enchufe inteligente.",
+          "shared_names": "Sus nombres, separados por comas: «Lavadora, Secadora». Lavadora, secadora y lavavajillas se reconocen desde el principio; para los demás, confirma un programa de cada uno en el panel de Empreinte.",
+          "shared_remove": "Sus sensores de Empreinte desaparecen de Home Assistant."
+        }
+      }
+    },
+    "error": {
+      "names_needed": "Indica los nombres de los aparatos conectados al enchufe.",
+      "plug_needed": "Elige el enchufe inteligente.",
+      "house_sensor": "Este es el sensor de toda la casa, no un enchufe."
+    }
+  }
+}

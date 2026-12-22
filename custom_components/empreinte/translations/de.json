@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Empreinte",
+        "description": "Wähle den Sensor für die aktuelle Gesamtleistung des Hauses in Watt, etwa von einem Shelly EM, einem Linky-Zähler oder einem Stromwandler. Empreinte wertet den Leistungsverlauf lokal in Home Assistant aus.",
+        "data": {
+          "power_entity": "Leistungssensor für das gesamte Haus"
+        },
+        "data_description": {
+          "power_entity": "Momentane Gesamtleistung in Watt (W), alle paar Sekunden aktualisiert."
+        }
+      }
+    },
+    "error": {
+      "not_found": "Der Sensor existiert nicht oder ist noch nicht verfügbar."
+    },
+    "abort": {
+      "already_configured": "Empreinte ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "reglages": {
+        "title": "Empreinte-Einstellungen",
+        "description": "Alle Angaben sind optional. Lass nicht benötigte Felder leer.",
+        "data": {
+          "measured": "Steckdosen mit eigener Leistungsmessung",
+          "climate_entity": "Klimaanlage oder Wärmepumpe",
+          "climate_energy": "Energiezähler der Klimaanlage oder Wärmepumpe",
+          "fridge_kwh_year": "Jahresverbrauch des Kühlschranks",
+          "solar_kwc": "PV-Spitzenleistung (kWp)",
+          "solar_tilt": "Modulneigung",
+          "solar_azimuth": "Modulausrichtung",
+          "solar_sell": "Einspeisevergütung",
+          "solar_pvgis": "Genauer berechnen mit PVGIS",
+          "extra_lines": "Weitere geschätzte Energieverbräuche"
+        },
+        "data_description": {
+          "measured": "Empreinte zieht die Leistung dieser Geräte vor der Analyse ab, damit sie nicht mit anderen verwechselt werden.",
+          "climate_entity": "Empreinte berücksichtigt kleine Leistungsschwankungen des laufenden Verdichters, damit sie nicht als zusätzliche Geräte erscheinen.",
+          "climate_energy": "Mit einem eigenen kWh-Zähler erscheint die Anlage separat in der Tagesbilanz.",
+          "fridge_kwh_year": "Jahresverbrauch in kWh laut Energielabel. Empreinte zieht diesen Schätzwert vom nicht zugeordneten Verbrauch ab. 0 deaktiviert die Schätzung.",
+          "solar_kwc": "Spitzenleistung der vorhandenen oder geplanten Anlage in kWp, zum Beispiel 3,2. Empreinte schätzt Jahresertrag, Eigenverbrauch und Ersparnis. 0 deaktiviert die Berechnung.",
+          "solar_tilt": "Neigung in Grad. Ein übliches Ziegeldach hat etwa 30°, eine waagerechte Fläche 0°.",
+          "solar_azimuth": "Abweichung von Süden in Grad. Süden entspricht 0°, Osten −90° und Westen 90°.",
+          "solar_sell": "Vergütung pro eingespeister Kilowattstunde in Euro. Ohne Vergütung 0 eingeben.",
+          "solar_pvgis": "Nutzt stündliche Einstrahlungsdaten mehrerer Jahre. Dazu wird der auf etwa 1 km gerundete Standort einmalig an die Europäische Kommission übermittelt.",
+          "extra_lines": "Zum Beispiel Powercalc-Zähler für Lampen, Router oder Alarmanlage. Empreinte zieht sie in der Bilanz vom nicht zugeordneten Verbrauch ab. Das Energie-Dashboard bleibt unverändert."
+        }
+      },
+      "init": {
+        "title": "Empreinte-Einstellungen",
+        "menu_options": {
+          "reglages": "Einstellungen für Messsteckdosen, Klima, Kühlschrank, PV und Schätzwerte",
+          "prises": "Gemeinsam genutzte Steckdosen"
+        }
+      },
+      "prises": {
+        "title": "Gemeinsam genutzte Steckdosen",
+        "description": "An einer Messsteckdose hängen mehrere Geräte, die nie gleichzeitig laufen, etwa Waschmaschine und Trockner. Empreinte erkennt am Leistungsverlauf, welches Gerät lief.\n\nBereits eingerichtete Steckdosen\n{current}",
+        "data": {
+          "shared_plug": "Steckdose hinzufügen oder ändern",
+          "shared_names": "Angeschlossene Geräte",
+          "shared_remove": "Steckdosen entfernen"
+        },
+        "data_description": {
+          "shared_plug": "Leistungssensor der Steckdose in Watt (W).",
+          "shared_names": "Trenne die Gerätenamen durch Kommas, etwa „Waschmaschine, Trockner“. Für Waschmaschinen, Trockner und Geschirrspüler gibt es Erkennungsmuster. Bestätige bei anderen Geräten jeweils ein Programm in Empreinte.",
+          "shared_remove": "Die zugehörigen Empreinte-Sensoren werden aus Home Assistant entfernt."
+        }
+      }
+    },
+    "error": {
+      "names_needed": "Gib die Namen der angeschlossenen Geräte an.",
+      "plug_needed": "Wähle die Messsteckdose aus.",
+      "house_sensor": "Dieser Sensor misst die Gesamtleistung des Hauses. Wähle den Leistungssensor der Steckdose."
+    }
+  }
+}

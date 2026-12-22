@@ -6,6 +6,7 @@ from homeassistant.const import UnitOfEnergy, UnitOfPower
 
 from homeassistant.helpers.device_registry import DeviceInfo
 
+from .labels import appliance_name, category_name, text
 from .const import DOMAIN
 from .entity import ApplianceEntity, slug
 
@@ -78,14 +79,14 @@ class _Cat(SensorEntity):
         c = coord._cat(cid)
         self._attr_unique_id = f"{DOMAIN}_cat_{cid}_{suffix}"
         self.entity_id = f"sensor.empreinte_categorie_{slug(c['name'])}_{suffix}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "cat:" + cid)}, name=c["name"],
-                                            manufacturer="Empreinte", model="Catégorie")
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "cat:" + cid)}, name=category_name(coord, c),
+                                            manufacturer="Empreinte", model=text(coord, "Catégorie"))
 
     _attr_has_entity_name = True          # nom affiché = nom de la catégorie (l'appareil) + « puissance » / « énergie »
 
     @property
     def name(self):
-        return self._label
+        return text(self.coord, self._label)
 
     @property
     def available(self):
@@ -130,9 +131,9 @@ class _Line(SensorEntity):
         self.coord = coord
         self._attr_unique_id = f"{DOMAIN}_bilan_{uid or key}"
         self.entity_id = f"sensor.empreinte_bilan_{key}"
-        self._attr_name = name
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "bilan")}, name="Bilan par jour",
-                                            manufacturer="Empreinte", model="Bilan par jour")
+        self._attr_name = name if uid else text(coord, name)
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "bilan")}, name=text(coord, "Bilan par jour"),
+                                            manufacturer="Empreinte", model=text(coord, "Bilan par jour"))
 
 
 class RestEnergy(_Line):
@@ -176,7 +177,7 @@ class LineCost(_Line):
     @property
     def name(self):
         # suit le nom de la ligne dans le tableau Énergie (une catégorie renommée garde le même capteur)
-        return f"{self.coord.lines.get('names', {}).get(self.sid, self._attr_name[:-5])} coût"
+        return f"{self.coord.lines.get('names', {}).get(self.sid, self._attr_name[:-5])} {text(self.coord, 'coût')}"
 
     @property
     def native_value(self):
@@ -356,7 +357,7 @@ class AdviceTip(_Line):
 
     def __init__(self, coord, rank):
         self.rank = rank
-        super().__init__(coord, f"conseil_{rank}", f"Conseil n°{rank}")
+        super().__init__(coord, f"conseil_{rank}", f"{text(coord, 'Conseil n°')}{rank}")
 
     def _tip(self):
         tips = self.coord.advice.get("conseils", [])
@@ -402,10 +403,11 @@ class _Shared:
 
     def __init__(self, coord, plug, name, suffix):
         self.coord, self.plug, self.app = coord, plug, name
+        self._attr_name = text(coord, self._attr_name)
         self._attr_unique_id = f"{DOMAIN}_sh_{slug(plug)}_{slug(name)}_{suffix}"
         self.entity_id = f"sensor.empreinte_prise_{slug(name)}_{suffix}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "sh:" + coord.shared.key(plug, name))}, name=name,
-                                            manufacturer="Empreinte", model="Prise partagée")
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "sh:" + coord.shared.key(plug, name))}, name=appliance_name(coord, name),
+                                            manufacturer="Empreinte", model=text(coord, "Prise partagée"))
 
 
 class SharedPower(_Shared, SensorEntity):

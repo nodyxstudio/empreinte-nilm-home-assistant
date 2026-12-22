@@ -28,6 +28,8 @@
 
 Empreinte regarde la consommation de **toute la maison** (celle que donne le compteur Linky, un Shelly EM ou une pince ampèremétrique) et **reconnaît les gros appareils** qui s'allument. Pas de prise connectée à acheter, pas de cloud : tout est calculé dans votre Home Assistant, et rien ne sort de chez vous.
 
+> Le panneau s'affiche dans la langue de votre profil Home Assistant : **français, anglais, allemand, espagnol, italien, néerlandais ou portugais** (en anglais pour les autres langues).
+
 ![Une journée : chaque couleur est un appareil reconnu](docs/images/apercu.png)
 
 <sub>Images faites avec une maison imaginaire.</sub>

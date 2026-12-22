@@ -28,7 +28,7 @@
 
 Empreinte (French for *footprint*) watches the power of your **whole house** (a French Linky meter, a Shelly EM, a clamp meter…) and **recognises the big appliances** as they switch on. No smart plug to buy, no cloud: everything runs inside your Home Assistant and nothing leaves your home.
 
-> The Empreinte panel opens in **English** when your Home Assistant profile uses English. It falls back to **French** otherwise. Saved appliance and category names are unchanged.
+> The panel follows the language of your Home Assistant profile: **English, French, German, Spanish, Italian, Dutch or Portuguese** (English for any other language). Sensor names follow the language of your Home Assistant system. Entity IDs stay in French, and the names you choose yourself are never changed.
 
 ![One day: each colour is a recognised appliance](docs/images/apercu.png)
 

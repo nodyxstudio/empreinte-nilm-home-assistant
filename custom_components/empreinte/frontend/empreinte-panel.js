@@ -39,7 +39,7 @@ class EmpreintePanel extends HTMLElement {
     document.head.appendChild(meta);
     document.body.style.margin = "0";
     const { createLocale } = await import(new URL("localization.js" + V, import.meta.url).href);
-    const localization = createLocale(this._hass.language);
+    const localization = await createLocale(this._hass.language);
     document.documentElement.lang = localization.language;
     this.innerHTML = markup(localization.translate);
     this.querySelector("#home").textContent = this._hass.config?.location_name || localization.translate("Ma maison");

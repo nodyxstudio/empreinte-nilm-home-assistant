@@ -7,6 +7,7 @@ import unicodedata
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
+from .labels import display_name, text
 from .const import DOMAIN
 
 
@@ -26,8 +27,8 @@ class ApplianceEntity(Entity):
         g = coord.groups[gid]
         self._attr_unique_id = f"{DOMAIN}_{gid}_{self._suffix or 'running'}"
         self.entity_id = f"{domain}.empreinte_{slug(g['name'])}{'_' + self._suffix if self._suffix else ''}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, gid)}, name=g["name"] or gid,
-                                            manufacturer="Empreinte", model="Appareil reconnu")
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, gid)}, name=display_name(coord, g) or gid,
+                                            manufacturer="Empreinte", model=text(coord, "Appareil reconnu"))
 
     @property
     def appliance(self):
@@ -36,7 +37,7 @@ class ApplianceEntity(Entity):
     @property
     def name(self):
         g = self.appliance
-        return f"{g['name'] if g else self.gid} {self._label}".strip()
+        return f"{display_name(self.coord, g) if g else self.gid} {text(self.coord, self._label)}".strip()
 
     @property
     def available(self):

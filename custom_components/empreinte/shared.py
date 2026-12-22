@@ -11,6 +11,7 @@ Aucune dépendance à Home Assistant : le coordinateur lui donne l'historique de
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 
 STEP = 30            # s : la courbe de la prise est relue toutes les 30 s
@@ -29,16 +30,24 @@ def _norm(name: str) -> str:
     return unicodedata.normalize("NFD", name or "").encode("ascii", "ignore").decode().lower()
 
 
+# Les mêmes appareils dans les langues du panneau (français, anglais, allemand, espagnol, italien, néerlandais, portugais)
+_HAIR = re.compile(r"cheveu|hair|haar|pelo|cabello|capelli|cabelo")
+_KINDS = (
+    ("lave_vaisselle", re.compile(r"vaisselle|dish ?washer|geschirrspue?l|spue?lmaschine|lavavajillas|lavaplatos|"
+                                  r"lavastoviglie|vaatwas|afwasmachine|louca")),
+    ("seche_linge", re.compile(r"seche.*linge|linge.*seche|dryer|tumble|trockner|secadora|asciugatrice|droger|"
+                               r"maquina de secar")),
+    ("lave_linge", re.compile(r"linge|machine a laver|washing|washer|waschmaschine|lavadora|lavatrice|wasmachine|"
+                              r"maquina de lavar")),
+)
+
+
 def kind_of(name: str) -> str | None:
     """Le type d'appareil qu'un nom désigne, pour les connaissances de départ."""
     n = _norm(name)
-    if "vaisselle" in n or "dishwasher" in n:
-        return "lave_vaisselle"
-    if ("seche" in n and "linge" in n) or "dryer" in n or "tumble" in n:
-        return "seche_linge"
-    if "linge" in n or "machine a laver" in n or "washing" in n or "washer" in n:
-        return "lave_linge"
-    return None
+    if _HAIR.search(n):
+        return None
+    return next((kind for kind, words in _KINDS if words.search(n)), None)
 
 
 def resample(points: list[tuple[float, float]], start: float, end: float) -> list[int]:

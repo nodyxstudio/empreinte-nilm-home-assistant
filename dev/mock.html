@@ -4,7 +4,7 @@
 <body>
 <script type="module">
 // Banc de test sans Home Assistant. Données : dev/demo_data.js (maison imaginaire, ?demo) ou dev/mock_data.js
-// (facultatif, non suivi par git). &page=appareils ouvre une page, &lang=en affiche le panneau en anglais.
+// (facultatif, non suivi par git). &page=appareils ouvre une page, &lang=en (de, es, it, nl, pt) change la langue.
 const q = new URLSearchParams(location.search);
 const language = q.get("lang") || "fr";
 const version = "?v=mock" + Date.now();
@@ -12,23 +12,10 @@ await new Promise((res, rej) => { const sc = document.createElement("script"); s
 if (q.get("theme")) try { localStorage.setItem("empreinte-theme", q.get("theme")); } catch (e) { }
 // Les actions de catégorie sont imitées ici pour voir l'affichage ; rien n'est envoyé nulle part.
 const S = window.MOCK_STATE;
-// Seuls les noms inventés de la démo sont traduits, jamais ceux d'une capture réelle.
 if (q.has("demo")) {
   const { createLocale } = await import("../custom_components/empreinte/frontend/localization.js" + version);
-  const { translate } = createLocale(language);
-  for (const group of S.groups) {
-    group.name = translate(group.name);
-    group.proof.guesses = group.proof.guesses.map(([name, score]) => [translate(name), score]);
-  }
-  for (const category of S.status.categories) category.name = translate(category.name);
-  for (const plug of S.status.shared) {
-    plug.name = translate(plug.name);
-    for (const app of plug.apps) app.name = translate(app.name);
-    for (const run of plug.runs) {
-      run.name = translate(run.name);
-      run.guess = translate(run.guess);
-    }
-  }
+  const { translate } = await createLocale(language);
+  for (const plug of S.status.shared) plug.name = translate(plug.name);   // le nom de la prise ; le panneau traduit les appareils
 }
 const cat = cid => S.status.categories.find(c => c.id === cid);
 const actions = {

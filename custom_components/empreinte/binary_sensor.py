@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 
+from .labels import appliance_name, text
 from .const import DOMAIN
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.util import dt as dt_util
@@ -69,10 +70,11 @@ class SharedRunning(BinarySensorEntity):
 
     def __init__(self, coord, plug, name):
         self.coord, self.plug, self.app = coord, plug, name
+        self._attr_name = text(coord, self._attr_name)
         self._attr_unique_id = f"{DOMAIN}_sh_{slug(plug)}_{slug(name)}_marche"
         self.entity_id = f"binary_sensor.empreinte_prise_{slug(name)}"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "sh:" + coord.shared.key(plug, name))}, name=name,
-                                            manufacturer="Empreinte", model="Prise partagée")
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "sh:" + coord.shared.key(plug, name))}, name=appliance_name(coord, name),
+                                            manufacturer="Empreinte", model=text(coord, "Prise partagée"))
 
     @property
     def is_on(self):
