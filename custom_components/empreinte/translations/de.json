@@ -25,6 +25,9 @@
         "title": "Empreinte-Einstellungen",
         "description": "Alle Angaben sind optional. Lass nicht benötigte Felder leer.",
         "data": {
+          "price_kwh": "Preis pro kWh",
+          "supply_max": "Maximale Anschlussleistung",
+          "supply_unit": "Einheit dieses Werts",
           "measured": "Steckdosen mit eigener Leistungsmessung",
           "climate_entity": "Klimaanlage oder Wärmepumpe",
           "climate_energy": "Energiezähler der Klimaanlage oder Wärmepumpe",
@@ -37,6 +40,9 @@
           "extra_lines": "Weitere geschätzte Energieverbräuche"
         },
         "data_description": {
+          "price_kwh": "Inklusive Steuern. Leer oder 0 = der Preis aus dem Energie-Dashboard von Home Assistant. Er gilt für alle Kosten in Empreinte.",
+          "supply_max": "Der Grenzwert deines Vertrags oder der Hauptsicherung (zum Beispiel 35). Steht neben dem Tagesmaximum. Leer oder 0 = keine Anzeige.",
+          "supply_unit": "Je nach Anschluss: kVA, kW oder Ampere.",
           "measured": "Empreinte zieht die Leistung dieser Geräte vor der Analyse ab, damit sie nicht mit anderen verwechselt werden.",
           "climate_entity": "Empreinte berücksichtigt kleine Leistungsschwankungen des laufenden Verdichters, damit sie nicht als zusätzliche Geräte erscheinen.",
           "climate_energy": "Mit einem eigenen kWh-Zähler erscheint die Anlage separat in der Tagesbilanz.",
@@ -44,7 +50,7 @@
           "solar_kwc": "Spitzenleistung der vorhandenen oder geplanten Anlage in kWp, zum Beispiel 3,2. Empreinte schätzt Jahresertrag, Eigenverbrauch und Ersparnis. 0 deaktiviert die Berechnung.",
           "solar_tilt": "Neigung in Grad. Ein übliches Ziegeldach hat etwa 30°, eine waagerechte Fläche 0°.",
           "solar_azimuth": "Abweichung von Süden in Grad. Süden entspricht 0°, Osten −90° und Westen 90°.",
-          "solar_sell": "Vergütung pro eingespeister Kilowattstunde in Euro. Ohne Vergütung 0 eingeben.",
+          "solar_sell": "Vergütung pro eingespeister kWh (0, wenn du nichts bekommst).",
           "solar_pvgis": "Nutzt stündliche Einstrahlungsdaten mehrerer Jahre. Dazu wird der auf etwa 1 km gerundete Standort einmalig an die Europäische Kommission übermittelt.",
           "extra_lines": "Zum Beispiel Powercalc-Zähler für Lampen, Router oder Alarmanlage. Empreinte zieht sie in der Bilanz vom nicht zugeordneten Verbrauch ab. Das Energie-Dashboard bleibt unverändert."
         }
@@ -52,7 +58,7 @@
       "init": {
         "title": "Empreinte-Einstellungen",
         "menu_options": {
-          "reglages": "Einstellungen für Messsteckdosen, Klima, Kühlschrank, PV und Schätzwerte",
+          "reglages": "Einstellungen für Strompreis, Anschluss, Messsteckdosen, Klima, Kühlschrank, PV und Schätzwerte",
           "prises": "Gemeinsam genutzte Steckdosen"
         }
       },

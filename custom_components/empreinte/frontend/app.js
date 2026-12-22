@@ -9,13 +9,20 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const quant = (a, q) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-let translate, language, nf0, nf1, nf2, nfTick, nfPrice, dfDay, dfLong, dfWeekday;
-const PRIX = 0.22033;   // €/kWh, celui saisi dans HA
+let translate, language, nf0, nf1, nf2, nfTick, locale, dfDay, dfLong, dfWeekday;
 const STEP = 15;        // s, pas de la courbe envoyée par l'intégration
 const N = 86400 / STEP;
 const fmtW = w => w >= 1000 ? nf1.format(w / 1000) + " kW" : nf0.format(w) + " W";
 const fmtKwh = k => (k < 10 ? nf2 : nf1).format(k) + " kWh";
-const fmtEur = k => nf2.format(k * PRIX) + " €";
+// Le prix du kWh, la monnaie et l'abonnement viennent des réglages (S.status) ; sans prix connu, aucun coût n'est inventé.
+const money = (v, options) => {
+  const currency = S.status.currency || "EUR";
+  try { return new Intl.NumberFormat(locale, { style: "currency", currency, ...options }).format(v); } catch (e) { return nf2.format(v) + " " + currency; }
+};
+const fmtPrice = p => money(p, { maximumFractionDigits: 5 });
+const fmtCost = k => S.status.price ? money(k * S.status.price) : "—";
+const fmtSupply = () => `${new Intl.NumberFormat(locale).format(S.status.supply)} ${S.status.supply_unit}`;
+const costsLink = text => `<button class="linkbtn" data-costs>${text}</button>`;
 const fmtDur = s => { s = Math.round(s); if (s < 60) return s + " s"; if (s < 3600) return Math.round(s / 60) + " min"; const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return h + " h" + (m ? " " + String(m).padStart(2, "0") : ""); };
 const pad = n => String(n).padStart(2, "0");
 const fmtHM = ms => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
@@ -379,7 +386,7 @@ async function act(msg, okMsg) {
   try {
     applyState(await call({ type: "empreinte/action", ...msg }));
     S.sel.clear();
-    toast(okMsg, msg.action !== "undo" && !msg.action.startsWith("energy_"));   // le tableau Énergie se corrige avec « Remettre »
+    toast(okMsg, msg.action !== "undo" && msg.action !== "costs" && !msg.action.startsWith("energy_"));   // le tableau Énergie se corrige avec « Remettre »
     await render();
   } catch (err) {
     toast(translate("Erreur : {0}", actionError(err)));
@@ -531,6 +538,33 @@ function renameModal(gid) {
     $("#ok", b).onclick = ok; inp.onkeydown = e => { if (e.key === "Enter") ok(); };
   });
 }
+function costsModal() {
+  const st = S.status, currency = st.currency || "EUR", unit = st.supply_unit || "kVA";
+  const plain = v => v ? new Intl.NumberFormat(locale, { maximumFractionDigits: 6, useGrouping: false }).format(v) : "";
+  openModal(`<h2>${translate("Prix et abonnement")}</h2>
+    <label class="flabel" for="c-price">${translate("Prix du kWh, taxes comprises")} (${esc(currency)})</label>
+    <input class="field" id="c-price" inputmode="decimal" autocomplete="off" value="${plain(st.price_set)}" placeholder="${plain(st.price_auto)}">
+    <p class="sub" style="font-size:12.5px;margin-top:6px">${st.price_auto ? translate("Laisse vide pour suivre le tableau Énergie de Home Assistant : {0}/kWh.", fmtPrice(st.price_auto)) : translate("Aucun prix n'est réglé dans le tableau Énergie de Home Assistant.")} ${translate("La monnaie se change dans Home Assistant : Paramètres → Système → Général.")}</p>
+    <label class="flabel" for="c-supply">${translate("Puissance maximale de l'abonnement")}</label>
+    <div style="display:flex;gap:8px"><input class="field" id="c-supply" inputmode="decimal" autocomplete="off" value="${plain(st.supply)}">
+      <select class="field" id="c-unit" style="width:90px;flex:none" aria-label="${translate("Unité")}">${["kVA", "kW", "A"].map(u => `<option ${u === unit ? "selected" : ""}>${u}</option>`).join("")}</select></div>
+    <p class="sub" style="font-size:12.5px;margin-top:6px">${translate("Elle est écrite sur ta facture. Laisse vide pour ne pas l'afficher.")}</p>
+    <div class="acts"><button class="btn ghost" data-close>${translate("Annuler")}</button><button class="btn primary" id="ok">${translate("Enregistrer")}</button></div>`, (b, close) => {
+    const read = sel => {                                 // « 0,22 » ou « 0.22 » ; vide = pas réglé ; autre chose = à corriger
+      const inp = $(sel, b), t = inp.value.trim().replace(",", "."), ok = /^\d*\.?\d*$/.test(t) && t !== ".";
+      inp.setAttribute("aria-invalid", String(!ok));
+      if (!ok) inp.focus();
+      return ok ? Number(t) || null : undefined;
+    };
+    const ok = () => {
+      const price = read("#c-price"), supply = read("#c-supply");
+      if (price === undefined || supply === undefined) return;
+      close(); act({ action: "costs", price, supply, unit: $("#c-unit", b).value }, translate("Réglages enregistrés"));
+    };
+    $("#ok", b).onclick = ok;
+    ["#c-price", "#c-supply"].forEach(x => { $(x, b).onkeydown = e => { if (e.key === "Enter") ok(); }; });
+  });
+}
 function mergeModal(gid) {
   const g = G(gid), others = S.groups.filter(x => x.id !== gid).sort((a, b) => a.slot - b.slot);
   if (!others.length) return toast(translate("Il n'y a pas d'autre groupe avec lequel fusionner."));
@@ -679,12 +713,12 @@ function pageApercu() {
   <div class="page-h"><div><h1>${translate("Aperçu")}</h1><p class="sub">${translate("Ce que consomme la maison, appareil par appareil.")}</p></div>
     <div class="daypick"><button class="icon-btn" id="dprev" ${S.day === 0 ? "disabled" : ""}>${icon("left")}</button><span class="lbl">${dayLabel(S.day)}</span><button class="icon-btn" id="dnext" ${today ? "disabled" : ""}>${icon("right")}</button></div></div>
   <div class="grid g-tiles">
-    <div class="card tile"><div class="lbl">${today ? translate("Consommé depuis minuit") : translate("Consommé ce jour-là")}</div><div class="val">${nf1.format(dd.tot)}<small>kWh</small></div><div class="foot">${fmtEur(dd.tot)}</div></div>
+    <div class="card tile"><div class="lbl">${today ? translate("Consommé depuis minuit") : translate("Consommé ce jour-là")}</div><div class="val">${nf1.format(dd.tot)}<small>kWh</small></div><div class="foot">${S.status.price ? fmtCost(dd.tot) : costsLink(translate("Régler le prix du kWh"))}</div></div>
     <div class="card tile"><div class="lbl">${translate("Part expliquée par tes appareils")}</div><div class="val">${pct(named)}<small>%</small></div>
       <div class="meter" title="${translate("Appareils nommés {0} %, groupes à nommer {1} %, toujours allumé {2} %, pas reconnu {3} %", pct(named), pct(groups), pct(base), pct(unk))}"><span style="width:${pct(named)}%;background:var(--ink-2)"></span><span style="width:${pct(groups)}%;background:var(--muted)"></span><span style="width:${pct(base)}%;background:var(--base)"></span><span style="width:${pct(unk)}%;background:var(--unk);opacity:.5"></span></div>
       <div class="foot">${translate("+ {0} % pas encore nommé · toujours allumé {1} %", pct(groups), pct(base))}</div></div>
     <div class="card tile"><div class="lbl">${translate("Gros appareils allumés")}</div><div class="val">${evs.length}</div><div class="foot">${todo ? translate("{0} pas encore identifiés", todo) : evs.length ? translate("tous identifiés") : translate("aucun pour l'instant")}</div></div>
-    <div class="card tile"><div class="lbl">${nowW !== null ? translate("Puissance en ce moment") : translate("Pic de la journée")}</div><div class="val">${nf0.format(nowW !== null ? nowW : peak)}<small>W</small></div><div class="foot">${nowW !== null ? translate("pic du jour : {0} · maximum de l'abonnement : 6 kVA", fmtW(peak)) : translate("maximum de l'abonnement : 6 kVA")}</div></div>
+    <div class="card tile"><div class="lbl">${nowW !== null ? translate("Puissance en ce moment") : translate("Pic de la journée")}</div><div class="val">${nf0.format(nowW !== null ? nowW : peak)}<small>W</small></div><div class="foot">${[nowW !== null ? translate("pic du jour : {0}", fmtW(peak)) : "", S.status.supply ? translate("maximum de l'abonnement : {0}", fmtSupply()) : costsLink(translate("Régler l'abonnement"))].filter(Boolean).join(" · ")}</div></div>
   </div>
   ${journalCard(dd, evs, today)}
   <div class="card" style="margin-top:16px">
@@ -696,7 +730,7 @@ function pageApercu() {
   </div>
   <div class="grid" style="margin-top:16px">
     <div class="card"><div class="card-h"><div><h2>${translate("Répartition")}</h2><p>${translate("Énergie par groupe sur la journée")}</p></div></div>
-      ${[...dd.order].sort((a, b) => dd.kwh[b] - dd.kwh[a]).map(k => { const mx = Math.max(...Object.values(dd.kwh), 1e-9); return `<div class="hbar"><div class="nm"><span class="sw" style="background:${layerCol(k)}"></span><span>${esc(layerName(k))}</span></div><div class="trk"><div class="fill" style="width:${dd.kwh[k] / mx * 100}%;background:${layerCol(k)}"></div></div><div class="v">${fmtKwh(dd.kwh[k])} · ${fmtEur(dd.kwh[k])}</div></div>`; }).join("")}
+      ${[...dd.order].sort((a, b) => dd.kwh[b] - dd.kwh[a]).map(k => { const mx = Math.max(...Object.values(dd.kwh), 1e-9); return `<div class="hbar"><div class="nm"><span class="sw" style="background:${layerCol(k)}"></span><span>${esc(layerName(k))}</span></div><div class="trk"><div class="fill" style="width:${dd.kwh[k] / mx * 100}%;background:${layerCol(k)}"></div></div><div class="v">${fmtKwh(dd.kwh[k])} · ${fmtCost(dd.kwh[k])}</div></div>`; }).join("")}
     </div>
   </div>`;
 }
@@ -776,7 +810,7 @@ function pageGroupe(gid) {
     ${aty ? `<div class="banner">${icon("alert")}<div class="grow"><b>${aty === 1 ? translate("Une utilisation ne ressemble pas aux autres.") : translate("{0} utilisations ne ressemblent pas aux autres.", aty)}</b> ${translate("Les utilisations à vérifier sont en haut de la liste et en gris sur le graphe. Si ce n'était pas {0}, clique sur « Pas ça ».", g.name ? esc(label(g.name)) : translate("cet appareil"))}</div></div>` : ""}
     ${proofBlock(g)}
     <div class="card"><div class="card-h"><div><h2>${translate("Toutes les courbes superposées")}</h2><p>${translate("Alignées sur leur début. Survole une ligne de la liste pour la retrouver.")}</p></div></div><div class="chart" id="ov"></div></div>
-    ${g ? `<div class="feat"><div><span>${translate("Puissance typique")}</span><b>${fmtW(st.P)}</b></div><div><span>${translate("Durée typique")}</span><b>${fmtDur(st.D)}</b></div><div><span>${translate("Énergie par utilisation")}</span><b>${fmtKwh(st.WH / 1000)}</b></div><div><span>${translate("Forme")}</span><b>${st.shape}</b></div><div><span>${translate("Coût sur 7 jours")}</span><b>${fmtEur(st.kwhWeek)}</b></div></div>
+    ${g ? `<div class="feat"><div><span>${translate("Puissance typique")}</span><b>${fmtW(st.P)}</b></div><div><span>${translate("Durée typique")}</span><b>${fmtDur(st.D)}</b></div><div><span>${translate("Énergie par utilisation")}</span><b>${fmtKwh(st.WH / 1000)}</b></div><div><span>${translate("Forme")}</span><b>${st.shape}</b></div><div><span>${translate("Coût sur 7 jours")}</span><b>${fmtCost(st.kwhWeek)}</b></div></div>
     <div class="card"><div class="card-h"><div><h2>${translate("À quelle heure ?")}</h2><p>${translate("Nombre de utilisations par heure")}</p></div></div>${hourBars(st.hours, col(g))}</div>` : ""}
     <div class="card occ"><div class="card-h"><div><h2>${translate("Utilisations")}</h2><p>${g ? translate("Les moins ressemblantes en premier") : translate("Range-les dans un groupe, ou crée-en un nouveau")}</p></div>${evs.length ? `<button class="btn sm ghost" id="b-all">${translate("Tout sélectionner")}</button>` : ""}</div>
       <div class="list">${evs.map(e => { const s = e.sim; return `<div class="row" data-row="${e.id}"><input type="checkbox" data-sel="${e.id}" ${S.sel.has(e.id) ? "checked" : ""} aria-label="${translate("Sélectionner")}">${spark(e, isAty(e) ? "var(--muted)" : col(g))}<div class="grow"><div class="t1">${fmtWhen(e.start)}</div><div class="t2">${isAty(e) ? `<span class="atyp">${icon("alert")}${translate("différente des autres")}</span>` : fmtKwh(e.wh / 1000)}${e.probable ? ` · <span class="muted" title="${translate("Rangé tout seul d'après ce qui lui ressemble : corrige-le seulement si c'est faux")}">${translate("probable")}</span>` : ""}${e.hint ? ` · <span class="muted">${translate("peut-être : {0}", esc(e.hint))}</span><button class="icon-btn" style="width:24px;height:24px;display:inline-grid;vertical-align:middle" data-unhint="${e.id}" title="${translate("Retirer ce « peut-être »")}">${icon("x")}</button>` : ""}${e.split ? ` · <span title="${translate("Un autre appareil tournait en même temps : le programme les a séparés")}">${translate("séparée d'un autre appareil")}</span>` : ""}<span class="monly"> · ${fmtW(e.p)} · ${fmtDur(e.dur)}${s != null ? ` · ${Math.round(s * 100)} %` : ""}</span></div></div><div class="meta num"><span>${fmtW(e.p)}</span><span class="d">${fmtDur(e.dur)}</span></div>${s != null ? `<div class="simbar" title="${translate("Ressemblance avec le groupe")}"><i><b style="width:${Math.round(s * 100)}%"></b></i><span class="num">${Math.round(s * 100)}%</span></div>` : ""}${g ? (e.doubt ? `<button class="btn sm" data-doubt="${e.id}" title="${translate("Enlever le doute")}">${icon("help")} ${translate("pas sûr")}</button>` : e.pinned ? `<span class="pill ok">${icon("check")}${translate("confirmée")}</span>` : `<button class="btn sm" data-yes1="${e.id}">${icon("check")} ${translate("Oui")}</button><button class="btn sm ghost" data-doubt="${e.id}">${translate("Pas sûr")}</button>`) : `<button class="btn sm" data-label="${e.id}">${translate("C'est…")}</button>`}<button class="btn sm" data-move="${e.id}">${g ? translate("Pas ça") : translate("Ranger")}</button></div>`; }).join("") || `<div class="empty">${translate("Aucune utilisation.")}</div>`}</div>
@@ -973,7 +1007,7 @@ function catCard(c, i) {
     : `<button class="btn sm ${mem.length ? "primary" : ""}" data-cat-on="${c.id}" ${mem.length ? "" : "disabled"}>${translate("Ajouter au tableau Énergie")}</button>`;
   return `<div class="card stack" style="gap:12px">
     <div class="dev-h"><div class="gicon" style="background:${catCol(c.id)}">${icon("sensor")}</div><div class="grow"><div style="font-weight:600;font-size:15px">${esc(label(c.name))}</div><div class="muted" style="font-size:12.5px">${mem.length ? mem.map(g => esc(gname(g))).join(" · ") : translate("Aucun appareil pour l'instant : choisis-la dans la carte d'un appareil.")}</div></div>${c.dash ? `<span class="pill ok">${icon("check")}${translate("Dans le tableau Énergie")}</span>` : ""}</div>
-    <div class="kv"><div><span>${translate("7 jours")}</span><b>${fmtKwh(wk)}</b></div><div><span>${translate("Coût")}</span><b>${fmtEur(wk)}</b></div><div><span>${translate("En ce moment")}</span><b>${fmtW(c.power || 0)}</b></div>${c.dash ? `<div><span>${translate("Depuis l'ajout")}</span><b>${fmtKwh(c.total || 0)}</b></div>` : ""}</div>
+    <div class="kv"><div><span>${translate("7 jours")}</span><b>${fmtKwh(wk)}</b></div><div><span>${translate("Coût")}</span><b>${fmtCost(wk)}</b></div><div><span>${translate("En ce moment")}</span><b>${fmtW(c.power || 0)}</b></div>${c.dash ? `<div><span>${translate("Depuis l'ajout")}</span><b>${fmtKwh(c.total || 0)}</b></div>` : ""}</div>
     <p class="sub" style="font-size:12.5px;margin:0">${translate("Ses appareils sont toujours reconnus un par un, mais comptés ensemble : s'il les confond entre eux, le total reste juste. {0}", c.dash ? translate("Dans le tableau Énergie, ils n'apparaissent qu'ici (pas une deuxième fois chacun).") : translate("Compté dans le tableau Énergie à partir du moment où tu l'ajoutes."))}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${btn}<button class="btn sm ghost" data-cat-ren="${c.id}">${icon("edit")} ${translate("Renommer")}</button><button class="btn sm ghost" data-cat-del="${c.id}">${icon("x")} ${translate("Supprimer")}</button></div>
   </div>`;
@@ -1010,7 +1044,7 @@ function sharedBlock() {
     const now = o ? `<div class="banner">${icon("clock")}<div class="grow">${translate("En marche depuis {0} · {1} · {2}", fmtHM(o.start * 1000), fmtW(o.power), o.guess ? translate("c'est sans doute <b>{0}</b>", esc(label(o.guess))) : translate("trop tôt pour dire lequel"))}</div></div>` : "";
     const apps = pl.apps.map(a => `<div class="card" style="padding:12px;box-shadow:none">
         <div class="dev-h"><div class="gicon" style="background:var(--good)">${icon(iconFor(a.name))}</div><div class="grow"><div style="font-weight:600">${esc(label(a.name))}${a.running ? ` <span class="pill ok">${translate("en marche")}</span>` : ""}</div><div class="muted" style="font-size:12.5px">${translate("{0} programme{1} reconnu{2}", a.n, a.n > 1 ? "s" : "", a.n > 1 ? "s" : "")}</div></div></div>
-        <div class="kv" style="margin-top:10px"><div><span>${translate("7 jours")}</span><b>${fmtKwh(a.kwh7)}</b></div><div><span>${translate("Coût")}</span><b>${fmtEur(a.kwh7)}</b></div><div><span>${translate("Depuis le début")}</span><b>${fmtKwh(a.kwh)}</b></div></div>
+        <div class="kv" style="margin-top:10px"><div><span>${translate("7 jours")}</span><b>${fmtKwh(a.kwh7)}</b></div><div><span>${translate("Coût")}</span><b>${fmtCost(a.kwh7)}</b></div><div><span>${translate("Depuis le début")}</span><b>${fmtKwh(a.kwh)}</b></div></div>
         <div class="ent" style="margin-top:10px">${(a.entities || []).map(id => `<div><b>${esc(id)}</b><span>${esc(stateOf(id))}</span></div>`).join("") || `<div>${translate("Capteurs en cours de création…")}</div>`}</div>
         <div style="margin-top:10px">${a.dash ? `<button class="btn sm" data-sh-dash="${esc(a.key)}" data-on="0">${icon("x")} ${translate("Retirer du tableau Énergie")}</button>` : `<button class="btn sm primary" data-sh-dash="${esc(a.key)}" data-on="1">${icon("plus")} ${translate("Ajouter au tableau Énergie")}</button>`}</div>
       </div>`).join("");
@@ -1049,7 +1083,7 @@ function pageAppareils() {
     const category = (S.status.categories || []).find(c => c.id === g.cat);
     return `<div class="card stack" style="gap:14px">
       <div class="dev-h"><div class="gicon" style="background:${col(g)}">${icon(gicon(g))}</div><div class="grow"><div style="font-weight:600;font-size:15px">${esc(gname(g))}</div><div class="muted" style="font-size:12.5px">${translate("Dernière marche : {0}", st.last ? lower(fmtWhen(st.last)) : "—")}</div></div>${g.status === "valide" ? `<span class="pill ok">${icon("sensor")}${translate("Capteur actif")}</span>` : `<span class="pill">${translate("En apprentissage")}</span>`}</div>
-      <div class="kv"><div><span>${translate("7 jours")}</span><b>${fmtKwh(st.kwhWeek)}</b></div><div><span>${translate("Coût")}</span><b>${fmtEur(st.kwhWeek)}</b></div><div><span>${translate("Utilisations")}</span><b>${st.n}</b></div><div><span>${translate("Puissance")}</span><b>${fmtW(st.P)}</b></div></div>
+      <div class="kv"><div><span>${translate("7 jours")}</span><b>${fmtKwh(st.kwhWeek)}</b></div><div><span>${translate("Coût")}</span><b>${fmtCost(st.kwhWeek)}</b></div><div><span>${translate("Utilisations")}</span><b>${st.n}</b></div><div><span>${translate("Puissance")}</span><b>${fmtW(st.P)}</b></div></div>
       <div><div style="display:grid;grid-template-columns:repeat(${days},1fr);gap:6px;align-items:end;height:60px">${perDay.map((v, i) => `<div title="${dayLabel(d0 + i)} : ${fmtKwh(v)}" style="height:${v ? Math.max(5, v / mx * 100) : 0}%;background:${col(g)};border-radius:4px 4px 0 0;width:100%;max-width:24px;justify-self:center"></div>`).join("")}</div><div style="height:1px;background:var(--axis)"></div>
         <div style="display:grid;grid-template-columns:repeat(${days},1fr);font-size:10.5px;color:var(--muted);text-align:center;margin-top:3px">${perDay.map((v, i) => `<span>${fmtWeekday(dayStartMs(d0 + i))}</span>`).join("")}</div></div>
       ${confBar(st.conf, g)}
@@ -1086,11 +1120,11 @@ function pageRapport() {
   const splits = S.groups.filter(g => gstats(g.id).split);
   const baseW = base / hours * 1000;
   return `
-  <div class="page-h"><div><h1>${translate("Rapport de la semaine")}</h1><p class="sub">${translate("Du {0} au {1}. Ce sont des hypothèses, pas des certitudes : à toi de confirmer.", dfDay.format(dayStartMs(ds[0])), dfDay.format(dayStartMs(ds[ds.length - 1])).replace(/\.$/, ""))}</p></div><button class="btn" id="b-print">${icon("report")} ${translate("Imprimer")}</button></div>
+  <div class="page-h"><div><h1>${translate("Rapport de la semaine")}</h1><p class="sub">${translate("Du {0} au {1}. Ce sont des hypothèses, pas des certitudes : à toi de confirmer.", dfDay.format(dayStartMs(ds[0])), dfDay.format(dayStartMs(ds[ds.length - 1])).replace(/\.$/, ""))}</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-costs>${icon("edit")} ${translate("Prix et abonnement")}</button><button class="btn" id="b-print">${icon("report")} ${translate("Imprimer")}</button></div></div>
   <div class="grid g-tiles">
-    <div class="card tile"><div class="lbl">${translate("Consommation")}</div><div class="val">${nf1.format(tot)}<small>kWh</small></div><div class="foot">${translate("{0} sur {1} jour{2}", fmtEur(tot), ds.length, ds.length > 1 ? "s" : "")}</div></div>
+    <div class="card tile"><div class="lbl">${translate("Consommation")}</div><div class="val">${nf1.format(tot)}<small>kWh</small></div><div class="foot">${translate("{0} sur {1} jour{2}", fmtCost(tot), ds.length, ds.length > 1 ? "s" : "")}</div></div>
     <div class="card tile"><div class="lbl">${translate("Attribuée à un appareil nommé")}</div><div class="val">${Math.round(named / tot * 100)}<small>%</small></div><div class="foot">${fmtKwh(named)}</div></div>
-    <div class="card tile"><div class="lbl">${translate("Toujours allumé")}</div><div class="val">${nf0.format(baseW)}<small>W</small></div><div class="foot">${translate("{0} · {1} consommés par ce qui ne s'éteint jamais", fmtKwh(base), fmtEur(base))}</div></div>
+    <div class="card tile"><div class="lbl">${translate("Toujours allumé")}</div><div class="val">${nf0.format(baseW)}<small>W</small></div><div class="foot">${translate("{0} · {1} consommés par ce qui ne s'éteint jamais", fmtKwh(base), fmtCost(base))}</div></div>
     <div class="card tile"><div class="lbl">${translate("Groupes à confirmer")}</div><div class="val">${hyps.length}</div><div class="foot">${ready.length ? translate("{0} prêt(s) à devenir capteur", ready.length) : translate("aucun prêt à valider")}</div></div>
   </div>
   ${(() => {
@@ -1103,8 +1137,8 @@ function pageRapport() {
   <div class="groups">${ready.map(g => `<div class="card hcard"><div class="gtitle"><div class="gicon" style="background:${col(g)}">${icon(gicon(g))}</div><div style="flex:1;min-width:0"><div class="q">${g.auto ? translate("Le programme pense que c'est : {0}", esc(lower(label(g.name)))) : translate("{0} est prêt", esc(label(g.name)))}</div><div class="muted" style="font-size:12.5px">${translate("{0} utilisations qui se ressemblent", gstats(g.id).n)}</div></div></div>${confBar(g.conf)}<div class="acts"><button class="btn sm primary" data-ok="${g.id}">${icon("check")} ${translate("C'est bon")}</button>${g.auto ? `<button class="btn sm" data-no="${g.id}">${translate("Non, c'est…")}</button>` : ""}<a class="btn sm" href="#/groupe/${g.id}">${translate("Voir")}</a></div></div>`).join("")}
   ${hyps.map(g => { const st = gstats(g.id), h = hypDisplay(g); return `<div class="card hcard"><div class="gtitle"><div class="gicon" style="background:${col(g)}">${icon("help")}</div><div style="flex:1;min-width:0"><div class="q">${translate("Groupe {0}{1}", g.letter, h ? translate(" ressemble à : {0}", esc(lower(h))) : translate(" : appareil inconnu"))}</div><div class="muted" style="font-size:12.5px">${translate("{0} fois · {1} · {2}", st.n, fmtW(st.P), fmtDur(st.D))}</div></div></div><div class="chart mini" data-ov="${g.id}"></div><ul>${hypReasons(g, st).slice(0, 3).map(r => `<li>${esc(r)}</li>`).join("")}</ul>${confBar(st.conf, g)}<div class="acts">${h ? `<button class="btn sm primary" data-yes="${g.id}">${icon("check")} ${translate("Oui")}</button><button class="btn sm" data-no="${g.id}">${translate("Non, c'est…")}</button>` : `<button class="btn sm primary" data-no="${g.id}">${icon("edit")} ${translate("Nommer")}</button>`}<a class="btn sm ghost" href="#/groupe/${g.id}">${translate("Détails")}</a></div></div>`; }).join("")}</div>` : ""}
   <div class="grid g-2" style="margin-top:16px">
-    <div class="card"><div class="card-h"><div><h2>${translate("Énergie par groupe")}</h2><p>${translate("{0} jour{1}, au prix de {2} €/kWh", ds.length, ds.length > 1 ? "s" : "", nfPrice.format(PRIX))}</p></div></div>
-      ${keys.map(k => `<div class="hbar"><div class="nm"><span class="sw" style="background:${layerCol(k)}"></span><span>${esc(layerName(k))}</span></div><div class="trk"><div class="fill" style="width:${per[k] / mx * 100}%;background:${layerCol(k)}"></div></div><div class="v">${fmtKwh(per[k])} · ${fmtEur(per[k])}</div></div>`).join("")}
+    <div class="card"><div class="card-h"><div><h2>${translate("Énergie par groupe")}</h2><p>${S.status.price ? translate("{0} jour{1}, au prix de {2}/kWh", ds.length, ds.length > 1 ? "s" : "", fmtPrice(S.status.price)) : translate("Le prix du kWh n'est pas réglé.")}</p></div></div>
+      ${keys.map(k => `<div class="hbar"><div class="nm"><span class="sw" style="background:${layerCol(k)}"></span><span>${esc(layerName(k))}</span></div><div class="trk"><div class="fill" style="width:${per[k] / mx * 100}%;background:${layerCol(k)}"></div></div><div class="v">${fmtKwh(per[k])} · ${fmtCost(per[k])}</div></div>`).join("")}
     </div>
     <div class="card"><div class="card-h"><div><h2>${translate("Quand la maison consomme")}</h2><p>${translate("kWh par heure, plus foncé = plus consommé")}</p></div></div>
       <div class="heat" id="heat">${heat.map((row, i) => `<span class="dl">${fmtWeekday(dayStartMs(ds[i]))}</span>${row.map((v, h) => `<i data-v="${v === null ? "" : v}" data-l="${dayLabel(ds[i])}, ${fmtHour(h)}" style="background:${qcol(v)}"></i>`).join("")}`).join("")}
@@ -1114,14 +1148,14 @@ function pageRapport() {
   </div>
   <div class="grid g-2" style="margin-top:16px">
     <div class="card"><h2>${translate("Détail")}</h2><table class="t" style="margin-top:8px"><thead><tr><th>${translate("Groupe")}</th><th class="r">${translate("Utilisations")}</th><th class="r">kWh</th><th class="r">${translate("Coût")}</th></tr></thead><tbody>
-      ${keys.map(k => `<tr><td><span style="display:inline-flex;align-items:center;gap:7px"><i class="sw" style="background:${layerCol(k)}"></i>${esc(layerName(k))}</span></td><td class="r">${k === "base" ? "—" : days.reduce((a, d) => a + d.evs.filter(e => (e.gid || "unk") === k && e.start >= d.ds).length, 0)}</td><td class="r">${nf2.format(per[k])}</td><td class="r">${fmtEur(per[k])}</td></tr>`).join("")}
-      <tr><td><b>${translate("Total")}</b></td><td></td><td class="r"><b>${nf2.format(tot)}</b></td><td class="r"><b>${fmtEur(tot)}</b></td></tr></tbody></table></div>
+      ${keys.map(k => `<tr><td><span style="display:inline-flex;align-items:center;gap:7px"><i class="sw" style="background:${layerCol(k)}"></i>${esc(layerName(k))}</span></td><td class="r">${k === "base" ? "—" : days.reduce((a, d) => a + d.evs.filter(e => (e.gid || "unk") === k && e.start >= d.ds).length, 0)}</td><td class="r">${nf2.format(per[k])}</td><td class="r">${fmtCost(per[k])}</td></tr>`).join("")}
+      <tr><td><b>${translate("Total")}</b></td><td></td><td class="r"><b>${nf2.format(tot)}</b></td><td class="r"><b>${fmtCost(tot)}</b></td></tr></tbody></table></div>
     <div class="card"><h2>${translate("Ce qui a changé")}</h2><div class="changes" style="margin-top:10px">
       <div>${icon("spark")}<span><b>${translate("{0} nouveau{1} groupe{2}", newG, newG > 1 ? "x" : "", newG > 1 ? "s" : "")}</b> ${translate("repéré{0} cette semaine.", newG > 1 ? "s" : "")}</span></div>
       ${valid.length ? `<div>${icon("sensor")}<span><b>${valid.map(g => esc(gname(g))).join(", ")}</b> ${translate("reconnu{0} automatiquement.", valid.length > 1 ? "s" : "")}</span></div>` : ""}
       ${atyG.map(g => `<div>${icon("alert")}<span><b>${esc(label(g.name))}</b> ${translate(": {0} utilisation(s) ne ressemblent pas aux autres. À vérifier.", members(g.id).filter(isAty).length)}</span></div>`).join("")}
       ${splits.map(g => { const sp = gstats(g.id).split; return `<div>${icon("split")}<span><b>${esc(gname(g))}</b> ${translate("semble avoir deux allures (environ {0} et {1}).", fmtW(sp.lowP), fmtW(sp.highP))}</span></div>`; }).join("")}
-      <div>${icon("zap")}<span>${translate("Ce qui reste toujours allumé consomme environ")} <b>${nf0.format(baseW)} W</b>${translate(", soit environ {0} par an. C'est souvent la première piste d'économie.", fmtEur(baseW / 1000 * 24 * 365))}</span></div>
+      <div>${icon("zap")}<span>${translate("Ce qui reste toujours allumé consomme environ")} <b>${nf0.format(baseW)} W</b>${S.status.price ? translate(", soit environ {0} par an. C'est souvent la première piste d'économie.", fmtCost(baseW / 1000 * 24 * 365)) : "."}</span></div>
     </div></div>
   </div>`;
 }
@@ -1208,11 +1242,11 @@ function introModal() {
 // ---------- Démarrage
 export function start(h, localization) {
   hass = h;
-  const { locale } = localization;
+  locale = localization.locale;
   language = localization.language;
   translate = localization.translate;
   const number = (min, max = min) => new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
-  [nf0, nf1, nf2, nfTick, nfPrice] = [number(0), number(1), number(2), number(0, 1), number(0, 5)];
+  [nf0, nf1, nf2, nfTick] = [number(0), number(1), number(2), number(0, 1)];
   dfDay = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" });
   dfLong = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" });
   dfWeekday = new Intl.DateTimeFormat(locale, { weekday: "short" });
@@ -1225,6 +1259,7 @@ export function start(h, localization) {
   $("#hamenu").onclick = () => { try { window.frameElement.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true })); } catch (e) { } };
   applyTheme();
   document.addEventListener("click", e => {
+    if (e.target.closest("[data-costs]")) return costsModal();
     const a = e.target.closest('a[href^="#/"]');
     if (!a || e.ctrlKey || e.metaKey) return;
     e.preventDefault();

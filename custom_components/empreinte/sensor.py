@@ -6,7 +6,7 @@ from homeassistant.const import UnitOfEnergy, UnitOfPower
 
 from homeassistant.helpers.device_registry import DeviceInfo
 
-from .labels import appliance_name, category_name, text
+from .labels import appliance_name, category_name, currency, text
 from .const import DOMAIN
 from .entity import ApplianceEntity, slug
 
@@ -125,6 +125,7 @@ class _Line(SensorEntity):
     """Bilan par jour : le « non identifié » (la maison moins les lignes du tableau Énergie)
     et le coût de chaque ligne."""
     _attr_should_poll = False
+    _attr_native_unit_of_measurement = None
     _attr_state_class = SensorStateClass.TOTAL        # peut baisser un peu (un appareil compté à la fin de son utilisation)
 
     def __init__(self, coord, key, name, uid=None):
@@ -132,6 +133,8 @@ class _Line(SensorEntity):
         self._attr_unique_id = f"{DOMAIN}_bilan_{uid or key}"
         self.entity_id = f"sensor.empreinte_bilan_{key}"
         self._attr_name = name if uid else text(coord, name)
+        if self._attr_native_unit_of_measurement == "EUR":
+            self._attr_native_unit_of_measurement = currency(coord)
         self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, "bilan")}, name=text(coord, "Bilan par jour"),
                                             manufacturer="Empreinte", model=text(coord, "Bilan par jour"))
 

@@ -18,8 +18,8 @@ from homeassistant.util import dt as dt_util
 
 from . import engine
 from .engine import engine_median
-from .labels import appliance_name, canonical, category_name, display_name, language, text
-from .const import (APPLIANCE_TIPS, CLIM_LAG_KWH, PROGRAMME_GAP_S, TIP_IDS, CLIM_MAX_W, VEILLE_NAME, HYP_MIN_DAYS, HYP_MIN_N, HYP_MIN_SCORE, AUTO_NAME_COHERENCE, AUTO_NAME_DAYS, AUTO_NAME_MARGIN, AUTO_NAME_MIN, AUTO_NAME_SCORE, BACKFILL_DAYS, CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SHARED, CONF_SOLAR_KWC, CONF_SOLAR_TILT, CONF_SOLAR_AZIMUTH, CONF_SOLAR_SELL, CONF_SOLAR_PVGIS, CONF_POWER_ENTITY, DATA_DIR, DB_FILE, DOMAIN,
+from .labels import appliance_name, canonical, category_name, currency, display_name, language, text
+from .const import (APPLIANCE_TIPS, CLIM_LAG_KWH, PROGRAMME_GAP_S, TIP_IDS, CLIM_MAX_W, VEILLE_NAME, HYP_MIN_DAYS, HYP_MIN_N, HYP_MIN_SCORE, AUTO_NAME_COHERENCE, AUTO_NAME_DAYS, AUTO_NAME_MARGIN, AUTO_NAME_MIN, AUTO_NAME_SCORE, BACKFILL_DAYS, CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SHARED, CONF_SOLAR_KWC, CONF_SOLAR_TILT, CONF_SOLAR_AZIMUTH, CONF_SOLAR_SELL, CONF_PRICE, CONF_SUPPLY, CONF_SUPPLY_UNIT, SUPPLY_UNITS, CONF_SOLAR_PVGIS, CONF_POWER_ENTITY, DATA_DIR, DB_FILE, DOMAIN,
                     EVENTS_SENT_DAYS, PROCESS_EVERY_S, SAMPLES_KEEP_DAYS)
 from . import solar
 from .shared import ON_W as SHARED_ON_W, SharedPlugs, kind_of
@@ -36,6 +36,7 @@ MENAGER_RE = re.compile(
 
 _LOGGER = logging.getLogger(__name__)
 PROFILE_MAX_POINTS = 120
+COST_KEYS = (CONF_PRICE, CONF_SUPPLY, CONF_SUPPLY_UNIT)        # changés sans relancer Empreinte
 # Tarifs réglementés (TRV, février 2025, €/kWh TTC) : seuls leurs rapports comptent (appliqués à votre prix du kWh)
 TRV_BASE, TRV_HP, TRV_HC = 0.2016, 0.2146, 0.1696
 TRV_TEMPO = [(300, 0.1552, 0.1288), (43, 0.1792, 0.1447), (22, 0.6586, 0.1518)]   # (jours, HP, HC) bleu, blanc, rouge
@@ -183,6 +184,9 @@ class Coordinator:
         self.solar_tilt = float(opts.get(CONF_SOLAR_TILT, 30) or 0)
         self.solar_azimuth = float(opts.get(CONF_SOLAR_AZIMUTH, 0) or 0)
         self.solar_sell = float(opts.get(CONF_SOLAR_SELL, 0) or 0)
+        self.set_costs(opts)
+        self.price_auto = 0.0                # prix du kWh du tableau Énergie
+        self.options_seen = dict(entry.options)
         self.solar_pvgis = bool(opts.get(CONF_SOLAR_PVGIS, False))
         self._pv: dict | None = None         # production PVGIS (voir solar.py), gardée dans la base
         self._pv_try = 0.0
@@ -581,26 +585,63 @@ class Coordinator:
                                  for r in runs[:20]]})
         return out
 
+    # ------------------------------------------------------------ le prix du kWh et l'abonnement
+    def set_costs(self, opts: dict):
+        """Ce que l'utilisateur a réglé lui-même : le prix du kWh et la puissance maximale de son abonnement."""
+        self.price_set = float(opts.get(CONF_PRICE) or 0)
+        self.supply_max = float(opts.get(CONF_SUPPLY) or 0)
+        self.supply_unit = opts.get(CONF_SUPPLY_UNIT) or SUPPLY_UNITS[0]
+
+    @property
+    def price(self) -> float:
+        """Le prix saisi dans Empreinte, sinon celui du tableau Énergie, sinon 0 (inconnu)."""
+        return self.price_set or self.price_auto
+
+    async def _async_grid(self):
+        """Le tableau Énergie et sa première source réseau ; relit au passage le prix du kWh qui y est réglé."""
+        from homeassistant.components.energy.data import async_get_manager
+        prefs = (await async_get_manager(self.hass)).data or {}
+        grid = next((s for s in prefs.get("energy_sources", []) if s.get("type") == "grid"), None)
+        if grid and not grid.get("stat_energy_from") and grid.get("flow_from"):      # forme des anciens Home Assistant
+            grid = grid["flow_from"][0]
+        self.price_auto = self._grid_price(grid or {})
+        return prefs, grid
+
+    def _grid_price(self, grid: dict) -> float:
+        if not grid.get("entity_energy_price"):
+            return float(grid.get("number_energy_price") or 0)
+        st = self.hass.states.get(grid["entity_energy_price"])
+        try:
+            value = float(st.state)
+        except (AttributeError, TypeError, ValueError):
+            return self.price_auto                       # capteur de prix absent un instant : on garde le dernier connu
+        if not math.isfinite(value):
+            return self.price_auto
+        unit = str(st.attributes.get("unit_of_measurement") or "")
+        return value / 1000 if unit.endswith("/MWh") else value * 1000 if unit.endswith("/Wh") else value
+
+    def _save_costs(self, msg: dict):
+        """Réglés depuis le panneau : gardés dans les réglages de l'intégration, appliqués tout de suite."""
+        opts = {k: v for k, v in self.entry.options.items() if k not in COST_KEYS}
+        if msg.get("price"):
+            opts[CONF_PRICE] = msg["price"]
+        if msg.get("supply"):
+            opts.update({CONF_SUPPLY: msg["supply"], CONF_SUPPLY_UNIT: msg.get("unit") or SUPPLY_UNITS[0]})
+        self.set_costs(opts)
+        self.ranking.pop("t", None)                      # classement et conseils recalculés à la prochaine minute
+        self.hass.config_entries.async_update_entry(self.entry, options=opts)
+
     # ------------------------------------------------------------ bilan par jour : le reste de la maison, les coûts
     async def async_lines(self):
         """Pour les graphiques « par jour » : chaque ligne du tableau Énergie (PC, clim,
         Électroménager…), son coût, et « le reste de la maison » (la maison moins ces lignes). Empilés, ils font
         exactement la consommation de la maison. Une ligne ajoutée au tableau Énergie est prise en compte toute seule.
-        Calculé par petites différences, minute après minute, au prix du kWh réglé dans le tableau Énergie."""
+        Calculé par petites différences, minute après minute, au prix du kWh (voir `price`)."""
         try:
-            from homeassistant.components.energy.data import async_get_manager
-            prefs = (await async_get_manager(self.hass)).data or {}
-            grid = next((s for s in prefs.get("energy_sources", []) if s.get("type") == "grid"), None)
+            prefs, grid = await self._async_grid()
             if not grid or not grid.get("stat_energy_from"):
                 return
-            price = grid.get("number_energy_price")
-            if grid.get("entity_energy_price"):
-                st = self.hass.states.get(grid["entity_energy_price"])
-                try:
-                    price = float(st.state)
-                except (AttributeError, TypeError, ValueError):
-                    pass
-            price = float(price or 0)
+            price = self.price
             house = grid["stat_energy_from"]
             devs = [(d["stat_consumption"], d.get("name") or d["stat_consumption"]) for d in prefs.get("device_consumption", [])]
             # les lignes estimées (Powercalc…) comptent comme les autres, sauf si elles sont déjà dans le tableau Énergie
@@ -1272,11 +1313,11 @@ class Coordinator:
             if op["t_line"]:
                 adj += [(op["sid"], t, a, "kWh") for t, a in [(op["t_line"], -op["k"])] + [tuple(w) for w in op["where"]]]
             if op["sid"] in cost:
-                adj += [(cost[op["sid"]], t, a * price, "EUR") for t, a in moves]
+                adj += [(cost[op["sid"]], t, a * price, currency(self)) for t, a in moves]
             if "RestEnergy" in rest:
                 adj += [(rest["RestEnergy"], t, -a, "kWh") for t, a in moves]
             if "RestCost" in rest:
-                adj += [(rest["RestCost"], t, -a * price, "EUR") for t, a in moves]
+                adj += [(rest["RestCost"], t, -a * price, currency(self)) for t, a in moves]
         try:
             from homeassistant.components.recorder import get_instance
             rec = get_instance(self.hass)
@@ -2404,6 +2445,9 @@ class Coordinator:
 
     # ------------------------------------------------------------ actions de l'interface
     async def async_action(self, msg: dict):
+        if msg["action"] == "costs":
+            self._save_costs(msg)
+            return
         async with self.lock:
             await self.hass.async_add_executor_job(self._action, msg)
         for gid in list(self.entities):
@@ -2770,6 +2814,8 @@ class Coordinator:
             "status": {"verdicts": self._verdict_summary(), "categories": [{**{k: v for k, v in c.items() if k != "counted"}, "power": self.cat_power(c["id"])} for c in self.cats],
                        "energy_log": [{**x, "entity": self._energy_entity(x["target"]), "in_dash": self._in_dash(x["target"])}
                                       for x in self.energy_log[-200:]], "last_run": self.last_run, "error": self.last_error, "n_events": len(self.evs),
+                       "price": self.price or None, "price_auto": self.price_auto or None, "price_set": self.price_set or None,
+                       "currency": currency(self), "supply": self.supply_max or None, "supply_unit": self.supply_unit,
                        "first_sample": self._first, "power_entity": self.power_entity,
                        "live": [{"gid": g, "start": r["start"], "power": r["power"]} for g, r in self.live.running.items() if not r["off_since"]],
                        "can_undo": bool(self.undo),
@@ -2834,6 +2880,10 @@ class Coordinator:
 
     async def async_state(self):
         self._first = await self.hass.async_add_executor_job(self.store.first_sample_ts)
+        try:
+            await self._async_grid()                     # le prix du kWh a pu changer dans le tableau Énergie
+        except Exception:  # sans tableau Énergie, le panneau marche quand même
+            _LOGGER.debug("Empreinte : tableau Énergie illisible", exc_info=True)
         return self.state_payload()
 
     async def async_day(self, day: str) -> dict:

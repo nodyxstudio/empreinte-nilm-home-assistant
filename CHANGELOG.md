@@ -1,5 +1,13 @@
 # Nouveautés
 
+## 1.5.1
+
+- **Votre prix du kWh** : le panneau affichait un prix fixe (0,22 €) chez tout le monde. Il suit maintenant celui de votre tableau Énergie, ou celui que vous saisissez dans **Rapport → Prix et abonnement** (ou dans **Configurer → Réglages**). Sans prix connu, aucun coût n'est affiché.
+- **Votre abonnement** : « 6 kVA » était écrit chez tout le monde. Réglez votre puissance maximale au même endroit, en kVA, kW ou ampères ; sinon, rien n'est affiché.
+- **Votre monnaie** : les coûts (panneau, capteurs, conseils) sont dans la monnaie réglée dans Home Assistant. Si ce n'est pas l'euro, Home Assistant peut signaler que l'unité des capteurs de coût a changé : les anciennes valeurs, elles, portaient déjà sur votre prix.
+- Prix du kWh donné par un capteur : les prix en MWh sont convertis, et une courte absence du capteur ne compte plus l'énergie à 0.
+- Le tableau Énergie des anciennes versions de Home Assistant est lu correctement.
+
 ## 1.5.0
 
 - **Empreinte parle votre langue** : anglais, allemand, espagnol, italien, néerlandais et portugais, en plus du français. Le panneau suit la langue de votre profil Home Assistant ; les noms de capteurs, les conseils, le classement et les écrans de réglage aussi. Une langue pas encore traduite s'affiche en anglais.

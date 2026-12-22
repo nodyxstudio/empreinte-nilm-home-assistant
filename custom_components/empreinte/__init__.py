@@ -12,8 +12,8 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import DATA_DIR, DOMAIN, PANEL_URL, STATIC_URL, VERSION
-from .coordinator import Coordinator
+from .const import DATA_DIR, DOMAIN, PANEL_URL, STATIC_URL, SUPPLY_UNITS, VERSION
+from .coordinator import COST_KEYS, Coordinator
 
 PLATFORMS = ["binary_sensor", "button", "sensor"]
 _LOGGER = logging.getLogger(__name__)
@@ -46,6 +46,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def _options_changed(hass: HomeAssistant, entry: ConfigEntry):
+    coord: Coordinator | None = hass.data[DOMAIN].get("coord")
+    others = lambda opts: {k: v for k, v in opts.items() if k not in COST_KEYS}
+    if coord and others(coord.options_seen) == others(entry.options):      # seulement le prix ou l'abonnement : rien à relancer
+        coord.options_seen = dict(entry.options)
+        coord.set_costs(entry.options)
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -104,11 +110,14 @@ async def ws_day(hass, connection, msg):
 
 @websocket_api.websocket_command({
     vol.Required("type"): "empreinte/action",
-    vol.Required("action"): vol.In(["rename", "move", "confirm", "label", "maybe", "unmaybe", "doubt", "cancel_pending", "track_stop", "track_duration", "track_cancel", "label_now", "label_at", "energy_add", "energy_remove", "energy_undo", "energy_redo", "cat_create", "cat_rename", "cat_delete", "cat_set", "cat_dash", "merge", "split", "validate", "delete", "undo", "shared_label", "shared_dash", "ranking_reset", "measured"]),
+    vol.Required("action"): vol.In(["rename", "move", "confirm", "label", "maybe", "unmaybe", "doubt", "cancel_pending", "track_stop", "track_duration", "track_cancel", "label_now", "label_at", "energy_add", "energy_remove", "energy_undo", "energy_redo", "cat_create", "cat_rename", "cat_delete", "cat_set", "cat_dash", "merge", "split", "validate", "delete", "undo", "shared_label", "shared_dash", "ranking_reset", "measured", "costs"]),
     vol.Optional("gid"): str, vol.Optional("name"): str, vol.Optional("ids"): [str],
     vol.Optional("target"): vol.Any(str, None), vol.Optional("src"): str, vol.Optional("dst"): str,
     vol.Optional("thr"): vol.Coerce(float), vol.Optional("maybe"): bool, vol.Optional("on"): bool, vol.Optional("cid"): vol.Any(str, None), vol.Optional("lid"): str,
-    vol.Optional("at"): vol.Any(None, vol.Coerce(float)), vol.Optional("t"): vol.Coerce(float), vol.Optional("tid"): str, vol.Optional("rid"): str, vol.Optional("key"): str, vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=24 * 60)), vol.Optional("p"): vol.Any(None, vol.Coerce(float)),
+    vol.Optional("at"): vol.Any(None, vol.Coerce(float)), vol.Optional("t"): vol.Coerce(float), vol.Optional("tid"): str, vol.Optional("rid"): str,
+    vol.Optional("price"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0))), vol.Optional("supply"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0))),
+    vol.Optional("unit"): vol.In(SUPPLY_UNITS),
+    vol.Optional("key"): str, vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=24 * 60)), vol.Optional("p"): vol.Any(None, vol.Coerce(float)),
 })
 @websocket_api.require_admin
 @websocket_api.async_response

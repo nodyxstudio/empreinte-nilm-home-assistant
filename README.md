@@ -113,7 +113,7 @@ Un appareil désormais branché sur une prise mesurée (le micro-ondes, par exem
 
 - **Home Assistant** 2024.11 ou plus récent.
 - **Un capteur de la puissance de toute la maison**, mis à jour toutes les quelques secondes. Avec un Linky : un module [ZLinky](https://lixee.fr) (Zigbee), un module TIC Wi-Fi, ou tout autre lecteur de téléinformation. Hors France : Shelly EM / 3EM, pince ampèremétrique, compteur Zigbee ou Modbus.
-- Pour le bilan et les coûts : le **tableau Énergie** de Home Assistant réglé avec la consommation du réseau et le prix du kWh.
+- Pour le bilan et les coûts : le **tableau Énergie** de Home Assistant réglé avec la consommation du réseau et le prix du kWh (ce prix peut aussi être saisi dans Empreinte : **Rapport → Prix et abonnement**).
 
 ## Vos données restent chez vous
 

@@ -25,6 +25,9 @@
         "title": "Ajustes de Empreinte",
         "description": "Todo es opcional. Deja vacío lo que no corresponda a tu casa.",
         "data": {
+          "price_kwh": "Precio del kWh",
+          "supply_max": "Potencia máxima contratada",
+          "supply_unit": "Unidad de esta potencia",
           "measured": "Enchufes inteligentes que ya miden un aparato",
           "climate_entity": "Aire acondicionado / bomba de calor",
           "climate_energy": "Su contador de energía",
@@ -37,6 +40,9 @@
           "extra_lines": "Otros contadores de energía estimados"
         },
         "data_description": {
+          "price_kwh": "Impuestos incluidos. Vacío o 0 = el precio configurado en el panel de Energía de Home Assistant. Se usa en todos los costes de Empreinte.",
+          "supply_max": "La de tu contrato (por ejemplo 4,6). Aparece junto al pico del día. Vacío o 0 = no se muestra.",
+          "supply_unit": "Según tu contrato: kVA, kW o amperios.",
           "measured": "Su potencia se resta antes del análisis (PC, tele…): estos aparatos nunca se confunden con otra cosa.",
           "climate_entity": "Cuando funciona, su compresor hace subir y bajar la curva: Empreinte ignora esos pequeños escalones en lugar de inventar aparatos.",
           "climate_energy": "Su propio contador de kWh, si existe: tendrá su línea en el balance diario.",
@@ -44,7 +50,7 @@
           "solar_kwc": "Potencia de tus paneles solares, instalados o en proyecto (por ejemplo 3,2). Empreinte estima su producción anual, lo que la casa consumiría directamente y el ahorro. 0 = ninguno.",
           "solar_tilt": "En grados (unos 30 para un tejado normal, 0 = plano).",
           "solar_azimuth": "En grados desde el sur: 0 = sur, -90 = este, 90 = oeste.",
-          "solar_sell": "En € por kWh vendido a la red (0 si no lo vendes).",
+          "solar_sell": "Lo que te pagan por kWh vendido a la red (0 si no lo vendes).",
           "solar_pvgis": "Producción hora por hora con varios años de sol medido por satélite (Comisión Europea). Envía una sola vez la posición de la casa, redondeada a 1 km aproximadamente.",
           "extra_lines": "Por ejemplo contadores Powercalc (lámparas, router, alarma): se restan de «sin identificar» en el balance, nunca se añaden al panel de Energía."
         }
@@ -52,7 +58,7 @@
       "init": {
         "title": "Ajustes de Empreinte",
         "menu_options": {
-          "reglages": "Ajustes (enchufes medidos, clima, nevera, contadores estimados)",
+          "reglages": "Ajustes (precio del kWh, potencia contratada, enchufes medidos, clima, nevera, contadores estimados)",
           "prises": "Enchufes compartidos por varios aparatos"
         }
       },

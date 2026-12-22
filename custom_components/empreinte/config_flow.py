@@ -7,8 +7,8 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.helpers import selector
 
-from .labels import language
-from .const import (CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SOLAR_KWC, CONF_SOLAR_TILT, CONF_SOLAR_AZIMUTH, CONF_SOLAR_SELL, CONF_SOLAR_PVGIS,
+from .labels import currency, language
+from .const import (CONF_CLIMATE, CONF_CLIMATE_ENERGY, CONF_EXTRA_LINES, CONF_FRIDGE_KWH, CONF_MEASURED, CONF_SOLAR_KWC, CONF_SOLAR_TILT, CONF_SOLAR_AZIMUTH, CONF_SOLAR_SELL, CONF_SOLAR_PVGIS, CONF_PRICE, CONF_SUPPLY, CONF_SUPPLY_UNIT, SUPPLY_UNITS,
                     CONF_POWER_ENTITY, CONF_SHARED, DOMAIN)
 
 # Mots qui trahissent le capteur de toute la maison (compteur Linky, Shelly EM, Lixee, Tic…)
@@ -37,10 +37,16 @@ def _power_selector(multiple=False, classes=_POWER_CLASSES):
     return selector.EntitySelector(selector.EntitySelectorConfig(domain="sensor", device_class=list(classes), multiple=multiple))
 
 
-def _options_schema(cur: dict, fr: bool = True) -> vol.Schema:
+def _options_schema(cur: dict, fr: bool = True, money: str = "EUR") -> vol.Schema:
     def opt(key, default):
         return vol.Optional(key, description={"suggested_value": cur.get(key, default)})
+    number = lambda unit=None: selector.NumberSelector(selector.NumberSelectorConfig(
+        min=0, max=100000, step="any", mode=selector.NumberSelectorMode.BOX, **({"unit_of_measurement": unit} if unit else {})))
     return vol.Schema({
+        opt(CONF_PRICE, None): number(f"{money}/kWh"),
+        opt(CONF_SUPPLY, None): number(),
+        opt(CONF_SUPPLY_UNIT, SUPPLY_UNITS[0]): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=list(SUPPLY_UNITS), mode=selector.SelectSelectorMode.DROPDOWN)),
         opt(CONF_MEASURED, []): _power_selector(multiple=True, classes=("power",)),
         opt(CONF_CLIMATE, None): selector.EntitySelector(selector.EntitySelectorConfig(domain="climate")),
         opt(CONF_CLIMATE_ENERGY, None): selector.EntitySelector(
@@ -54,8 +60,7 @@ def _options_schema(cur: dict, fr: bool = True) -> vol.Schema:
             selector.NumberSelectorConfig(min=0, max=90, step=1, unit_of_measurement="°", mode=selector.NumberSelectorMode.BOX)),
         opt(CONF_SOLAR_AZIMUTH, 0): selector.NumberSelector(
             selector.NumberSelectorConfig(min=-180, max=180, step=5, unit_of_measurement="°", mode=selector.NumberSelectorMode.BOX)),
-        opt(CONF_SOLAR_SELL, 0): selector.NumberSelector(
-            selector.NumberSelectorConfig(min=0, max=1, step=0.001, unit_of_measurement="€/kWh", mode=selector.NumberSelectorMode.BOX)),
+        opt(CONF_SOLAR_SELL, 0): number(f"{money}/kWh"),
         opt(CONF_SOLAR_PVGIS, False): selector.BooleanSelector(),
         opt(CONF_EXTRA_LINES, []): selector.EntitySelector(
             selector.EntitySelectorConfig(domain="sensor", device_class="energy", multiple=True)),
@@ -111,7 +116,7 @@ class EmpreinteOptions(config_entries.OptionsFlow):
         coord = self.hass.data.get(DOMAIN, {}).get("coord")
         cur = dict(self.config_entry.options)
         cur.setdefault(CONF_MEASURED, [m for m in coord.measured if m not in {p["entity"] for p in coord.shared_cfg}] if coord else [])
-        return self.async_show_form(step_id="reglages", data_schema=_options_schema(cur, language(self) == "fr"))
+        return self.async_show_form(step_id="reglages", data_schema=_options_schema(cur, language(self) == "fr", currency(self)))
 
     async def async_step_prises(self, user_input=None):
         plugs = [dict(p) for p in self.config_entry.options.get(CONF_SHARED, [])]

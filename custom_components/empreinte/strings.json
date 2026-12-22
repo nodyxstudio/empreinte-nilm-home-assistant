@@ -25,6 +25,9 @@
         "title": "Empreinte settings",
         "description": "All optional. Leave a field empty if it does not apply to your home.",
         "data": {
+          "price_kwh": "Price per kWh",
+          "supply_max": "Maximum supply power",
+          "supply_unit": "Unit of this limit",
           "measured": "Smart plugs that already measure a device",
           "climate_entity": "Air conditioner / heat pump",
           "climate_energy": "Its energy meter",
@@ -37,6 +40,9 @@
           "extra_lines": "Other estimated energy meters"
         },
         "data_description": {
+          "price_kwh": "Including taxes. Empty or 0 = the price set in the Home Assistant Energy dashboard. Used for every cost shown by Empreinte.",
+          "supply_max": "The limit of your contract or main fuse (for example 6). Shown next to the daily peak. Empty or 0 = not shown.",
+          "supply_unit": "Depending on your contract: kVA, kW or amps.",
           "measured": "Their power is subtracted before the analysis (PC, TV…), so these devices are never mistaken for something else.",
           "climate_entity": "While it runs, its compressor makes the curve go up and down: Empreinte ignores these small steps instead of inventing appliances.",
           "climate_energy": "Its own kWh meter, if it has one: it gets its own line in the daily balance.",
@@ -44,7 +50,7 @@
           "solar_kwc": "Peak power of your solar panels, installed or planned (for example 3.2). Empreinte estimates their yearly output, how much the house would use directly and the savings. 0 = none.",
           "solar_tilt": "Angle of the panels in degrees (about 30 for a usual tiled roof, 0 = flat).",
           "solar_azimuth": "Degrees from south: 0 = south, -90 = east, 90 = west.",
-          "solar_sell": "€ per kWh paid for the energy you send back to the grid (0 if you do not sell it).",
+          "solar_sell": "What you are paid per kWh sent back to the grid (0 if you do not sell it).",
           "solar_pvgis": "Hour-by-hour output from several years of satellite-measured sunshine (European Commission). Sends the position of the house, rounded to about 1 km, once.",
           "extra_lines": "For example Powercalc meters (lights, internet box, alarm): taken out of « unidentified » in the balance, never added to the Energy dashboard."
         }
@@ -52,7 +58,7 @@
       "init": {
         "title": "Empreinte settings",
         "menu_options": {
-          "reglages": "Settings (measured plugs, air conditioner, fridge, estimated meters)",
+          "reglages": "Settings (price per kWh, supply limit, measured plugs, air conditioner, fridge, estimated meters)",
           "prises": "Plugs shared by several appliances"
         }
       },

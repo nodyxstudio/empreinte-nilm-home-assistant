@@ -25,6 +25,9 @@
         "title": "Instellingen van Empreinte",
         "description": "Alles is optioneel. Laat leeg wat niet voor jouw huis geldt.",
         "data": {
+          "price_kwh": "Prijs per kWh",
+          "supply_max": "Maximale aansluitwaarde",
+          "supply_unit": "Eenheid van deze waarde",
           "measured": "Slimme stekkers die al een apparaat meten",
           "climate_entity": "Airconditioning / warmtepomp",
           "climate_energy": "De energiemeter ervan",
@@ -37,6 +40,9 @@
           "extra_lines": "Andere geschatte energiemeters"
         },
         "data_description": {
+          "price_kwh": "Inclusief belastingen. Leeg of 0 = de prijs uit het Energie-dashboard van Home Assistant. Geldt voor alle kosten in Empreinte.",
+          "supply_max": "De grens van je aansluiting of hoofdzekering (bijvoorbeeld 25). Staat naast de piek van de dag. Leeg of 0 = niet getoond.",
+          "supply_unit": "Afhankelijk van je aansluiting: kVA, kW of ampère.",
           "measured": "Hun vermogen wordt vóór de analyse afgetrokken (pc, tv…): deze apparaten worden nooit voor iets anders aangezien.",
           "climate_entity": "Als deze draait, laat de compressor de curve op en neer gaan: Empreinte negeert die kleine stappen in plaats van apparaten te verzinnen.",
           "climate_energy": "De eigen kWh-meter, als die er is: dan krijgt het een eigen regel in het dagoverzicht.",
@@ -44,7 +50,7 @@
           "solar_kwc": "Piekvermogen van je zonnepanelen, geplaatst of gepland (bijvoorbeeld 3,2). Empreinte schat de jaaropbrengst, het directe eigen verbruik en de besparing. 0 = geen.",
           "solar_tilt": "In graden (ongeveer 30 voor een gewoon pannendak, 0 = plat).",
           "solar_azimuth": "In graden vanaf het zuiden: 0 = zuid, -90 = oost, 90 = west.",
-          "solar_sell": "In € per teruggeleverde kWh (0 als je niets krijgt).",
+          "solar_sell": "Wat je krijgt per teruggeleverde kWh (0 als je niets krijgt).",
           "solar_pvgis": "Opbrengst per uur op basis van meerdere jaren zon, gemeten per satelliet (Europese Commissie). Stuurt één keer de locatie van het huis, afgerond op ongeveer 1 km.",
           "extra_lines": "Bijvoorbeeld Powercalc-meters (lampen, router, alarm): afgetrokken van “niet geïdentificeerd” in het overzicht, nooit toegevoegd aan het Energie-dashboard."
         }
@@ -52,7 +58,7 @@
       "init": {
         "title": "Instellingen van Empreinte",
         "menu_options": {
-          "reglages": "Instellingen (gemeten stekkers, airco, koelkast, geschatte meters)",
+          "reglages": "Instellingen (prijs per kWh, aansluiting, gemeten stekkers, airco, koelkast, geschatte meters)",
           "prises": "Stekkers die door meerdere apparaten worden gedeeld"
         }
       },

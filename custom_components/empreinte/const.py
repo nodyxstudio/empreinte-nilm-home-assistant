@@ -1,7 +1,7 @@
 """Constantes d'Empreinte."""
 
 DOMAIN = "empreinte"
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 CONF_POWER_ENTITY = "power_entity"        # la puissance de toute la maison (W) : le seul réglage obligatoire
 # Réglages facultatifs (modifiables à tout moment : Paramètres → Appareils et services → Empreinte → Configurer)
 CONF_MEASURED = "measured"                # prises connectées qui mesurent déjà un appareil (retirées de l'analyse)
@@ -11,7 +11,11 @@ CONF_FRIDGE_KWH = "fridge_kwh_year"       # le frigo : sa consommation annuelle 
 CONF_SOLAR_KWC = "solar_kwc"              # panneaux solaires (installés ou en projet) : puissance en kWc, 0 = aucun
 CONF_SOLAR_TILT = "solar_tilt"            # … leur inclinaison (°, 30 = toit classique)
 CONF_SOLAR_AZIMUTH = "solar_azimuth"      # … leur orientation (° depuis le sud : -90 est, 0 sud, 90 ouest)
-CONF_SOLAR_SELL = "solar_sell"            # … le prix de revente du surplus (€/kWh)
+CONF_SOLAR_SELL = "solar_sell"            # … le prix de revente du surplus (par kWh)
+CONF_PRICE = "price_kwh"                  # prix du kWh saisi à la main (absent ou 0 : celui du tableau Énergie)
+CONF_SUPPLY = "supply_max"                # puissance maximale de l'abonnement (absente ou 0 : pas affichée)…
+CONF_SUPPLY_UNIT = "supply_unit"          # … et son unité
+SUPPLY_UNITS = ("kVA", "kW", "A")
 CONF_SOLAR_PVGIS = "solar_pvgis"          # … utiliser PVGIS (envoie la position arrondie à ~1 km à la Commission européenne)
 CONF_SHARED = "shared_plugs"             # prises partagées : [{"entity": prise, "names": [appareils branchés dessus]}]
 CONF_EXTRA_LINES = "extra_lines"          # autres compteurs d'énergie estimés (Powercalc…) à retirer du « non identifié »

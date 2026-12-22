@@ -25,6 +25,9 @@
         "title": "Definições do Empreinte",
         "description": "Tudo é opcional. Deixa vazio o que não se aplica à tua casa.",
         "data": {
+          "price_kwh": "Preço do kWh",
+          "supply_max": "Potência máxima contratada",
+          "supply_unit": "Unidade desta potência",
           "measured": "Tomadas inteligentes que já medem um aparelho",
           "climate_entity": "Ar condicionado / bomba de calor",
           "climate_energy": "O seu contador de energia",
@@ -37,6 +40,9 @@
           "extra_lines": "Outros contadores de energia estimados"
         },
         "data_description": {
+          "price_kwh": "Impostos incluídos. Vazio ou 0 = o preço definido no painel Energia do Home Assistant. Usado em todos os custos do Empreinte.",
+          "supply_max": "A do teu contrato (por exemplo 6,9). Aparece ao lado do pico do dia. Vazio ou 0 = não é mostrada.",
+          "supply_unit": "Conforme o contrato: kVA, kW ou amperes.",
           "measured": "A sua potência é retirada antes da análise (PC, TV…): estes aparelhos nunca são confundidos com outra coisa.",
           "climate_entity": "Quando funciona, o compressor faz subir e descer a curva: o Empreinte ignora esses pequenos degraus em vez de inventar aparelhos.",
           "climate_energy": "O seu próprio contador de kWh, se existir: terá a sua linha no balanço diário.",
@@ -44,7 +50,7 @@
           "solar_kwc": "Potência dos teus painéis solares, instalados ou em projeto (por exemplo 3,2). O Empreinte estima a produção anual, o que a casa consumiria diretamente e a poupança. 0 = nenhum.",
           "solar_tilt": "Em graus (cerca de 30 para um telhado normal, 0 = na horizontal).",
           "solar_azimuth": "Em graus a partir do sul: 0 = sul, -90 = este, 90 = oeste.",
-          "solar_sell": "Em € por kWh vendido à rede (0 se não o vendes).",
+          "solar_sell": "O que te pagam por kWh vendido à rede (0 se não o vendes).",
           "solar_pvgis": "Produção hora a hora com vários anos de sol medido por satélite (Comissão Europeia). Envia uma única vez a posição da casa, arredondada a cerca de 1 km.",
           "extra_lines": "Por exemplo contadores Powercalc (lâmpadas, router, alarme): retirados do «não identificado» no balanço, nunca adicionados ao painel Energia."
         }
@@ -52,7 +58,7 @@
       "init": {
         "title": "Definições do Empreinte",
         "menu_options": {
-          "reglages": "Definições (tomadas medidas, ar condicionado, frigorífico, contadores estimados)",
+          "reglages": "Definições (preço do kWh, potência contratada, tomadas medidas, ar condicionado, frigorífico, contadores estimados)",
           "prises": "Tomadas partilhadas por vários aparelhos"
         }
       },

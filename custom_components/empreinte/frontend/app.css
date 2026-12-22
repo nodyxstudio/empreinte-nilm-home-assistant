@@ -238,6 +238,11 @@ table.t td.r,table.t th.r{text-align:right}
 .modal h2{font-size:18px;margin-bottom:6px}
 .modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
 .field{width:100%;height:42px;border-radius:10px;border:1px solid var(--axis);background:var(--surface);color:var(--ink);padding:0 12px;font:inherit;font-size:15px;margin-top:12px}
+.field[aria-invalid=true]{border-color:var(--bad,#d64545)}
+.flabel{display:block;font-size:13px;font-weight:600;margin-top:18px}
+.flabel+.field,.flabel+div .field{margin-top:6px}
+.linkbtn{all:unset;cursor:pointer;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
+.linkbtn:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .field:focus{outline:2px solid var(--ink);outline-offset:1px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
 .opt{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--border);border-radius:10px;margin-top:8px;cursor:pointer}

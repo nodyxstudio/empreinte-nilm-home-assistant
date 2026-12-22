@@ -86,7 +86,9 @@ et l'ajoute lui-même au tableau Énergie (**Consommation individuelle**). Pour 
 
 ## 8. Le bilan par jour et les économies
 
-Si le tableau Énergie connaît la consommation du réseau et le prix du kWh, Empreinte publie aussi :
+Les coûts suivent le prix du kWh du tableau Énergie. Pour en saisir un autre, ou indiquer la puissance maximale de votre abonnement (kVA, kW ou ampères) : page **Rapport**, bouton **Prix et abonnement**. La monnaie est celle réglée dans Home Assistant.
+
+Si le tableau Énergie connaît la consommation du réseau, Empreinte publie aussi :
 
 | Capteur | Contenu |
 |---|---|

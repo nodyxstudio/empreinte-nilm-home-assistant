@@ -95,7 +95,7 @@ An appliance now plugged into a measured plug (the microwave, for example)? On i
 
 - **Home Assistant** 2024.11 or newer.
 - **A whole-house power sensor** updated every few seconds.
-- For the balance and costs: the Home Assistant **Energy dashboard** set up with grid consumption and the kWh price.
+- For the balance and costs: the Home Assistant **Energy dashboard** set up with grid consumption and the kWh price (you can also enter the price in Empreinte: **Report → Price and supply**).
 
 ## Your data stays at home
 

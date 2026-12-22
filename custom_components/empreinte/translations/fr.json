@@ -25,6 +25,9 @@
         "title": "Réglages d'Empreinte",
         "description": "Tout est facultatif. Laisse un champ vide s'il ne concerne pas ta maison.",
         "data": {
+          "price_kwh": "Prix du kWh",
+          "supply_max": "Puissance maximale de l'abonnement",
+          "supply_unit": "Unité de cette puissance",
           "measured": "Prises connectées qui mesurent déjà un appareil",
           "climate_entity": "Clim / pompe à chaleur",
           "climate_energy": "Son compteur d'énergie",
@@ -37,6 +40,9 @@
           "extra_lines": "Autres compteurs d'énergie estimés"
         },
         "data_description": {
+          "price_kwh": "Taxes comprises. Vide ou 0 = le prix réglé dans le tableau Énergie de Home Assistant. Il sert à tous les coûts affichés par Empreinte.",
+          "supply_max": "Celle de votre contrat (par exemple 6). Affichée à côté du pic de la journée. Vide ou 0 = pas affichée.",
+          "supply_unit": "Selon votre contrat : kVA, kW ou ampères.",
           "measured": "Leur puissance est retirée avant l'analyse (PC, télé…) : ces appareils ne sont jamais pris pour autre chose.",
           "climate_entity": "Quand elle tourne, son compresseur fait monter et descendre la courbe : Empreinte ignore ces petits paliers au lieu d'inventer des appareils.",
           "climate_energy": "Son propre compteur de kWh, s'il existe : elle a alors sa ligne dans le bilan par jour.",
@@ -44,7 +50,7 @@
           "solar_kwc": "Puissance de vos panneaux solaires, installés ou en projet (par exemple 3,2). Empreinte estime leur production sur un an, ce que la maison en consommerait directement et l'économie. 0 = aucun.",
           "solar_tilt": "En degrés (environ 30 pour un toit en tuiles classique, 0 = à plat).",
           "solar_azimuth": "En degrés depuis le sud : 0 = sud, -90 = est, 90 = ouest.",
-          "solar_sell": "En € par kWh revendu au réseau (0 si vous ne le revendez pas).",
+          "solar_sell": "Le prix de rachat par kWh revendu au réseau (0 si vous ne le revendez pas).",
           "solar_pvgis": "Production heure par heure sur plusieurs années d'ensoleillement mesuré par satellite (Commission européenne). Envoie une seule fois la position de la maison, arrondie à environ 1 km.",
           "extra_lines": "Par exemple des compteurs Powercalc (lampes, box internet, alarme) : retirés du « non identifié » dans le bilan, jamais ajoutés au tableau Énergie."
         }
@@ -52,7 +58,7 @@
       "init": {
         "title": "Réglages d'Empreinte",
         "menu_options": {
-          "reglages": "Réglages (prises mesurées, clim, frigo, compteurs estimés)",
+          "reglages": "Réglages (prix du kWh, abonnement, prises mesurées, clim, frigo, compteurs estimés)",
           "prises": "Prises partagées entre plusieurs appareils"
         }
       },

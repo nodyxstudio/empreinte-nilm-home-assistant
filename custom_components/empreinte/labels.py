@@ -300,6 +300,22 @@ def language(coord) -> str:
     return lang if lang == "fr" or lang in LANGS else "en"
 
 
+def currency(coord) -> str:
+    """La monnaie réglée dans Home Assistant (Paramètres → Système → Général)."""
+    return getattr(getattr(getattr(coord, "hass", None), "config", None), "currency", None) or "EUR"
+
+
+def _money(coord, key: str) -> str:
+    """Les montants calculés (« {} € » ou « €{} ») dans la monnaie de la maison."""
+    code = currency(coord)
+    if code == "EUR":
+        return key
+    sign = {"USD": "$", "CAD": "$", "AUD": "$", "NZD": "$", "GBP": "£", "BRL": "R$"}.get(code, code)
+    before = sign + " " if sign == code else sign
+    key = re.sub(r"€(\{[^}]*\})", lambda m: before + m[1], key)
+    return re.sub(r"(\{[^}]*\}) €", lambda m: f"{m[1]} {sign}", key)
+
+
 def canonical(name):
     """Le nom français d'un appareil connu, écrit dans n'importe quelle langue ; un autre nom reste tel quel."""
     return CANONICAL.get((name or "").casefold(), name)
@@ -311,7 +327,7 @@ def text(coord, key: str, *args) -> str:
         key = LABELS[key][LANGS.index(lang)]
     if not args:
         return key
-    value = key.format(*args)
+    value = _money(coord, key).format(*args)
     # virgule décimale, sauf en anglais (et sauf dans une date)
     return value if lang == "en" or ":%" in key else re.sub(r"(?<=\d)\.(?=\d)", ",", value)
 

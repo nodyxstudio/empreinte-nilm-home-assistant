@@ -17,8 +17,12 @@ if (q.has("demo")) {
   const { translate } = await createLocale(language);
   for (const plug of S.status.shared) plug.name = translate(plug.name);   // le nom de la prise ; le panneau traduit les appareils
 }
+// Pour essayer d'autres réglages : &price=0 (pas réglé), &currency=GBP
+S.status = { price_auto: q.has("price") ? Number(q.get("price")) || null : 0.2, price_set: null, currency: q.get("currency") || "EUR", supply: null, supply_unit: "kVA", ...S.status };
+S.status.price = S.status.price_set || S.status.price_auto;
 const cat = cid => S.status.categories.find(c => c.id === cid);
 const actions = {
+  costs: m => Object.assign(S.status, { price_set: m.price, price: m.price || S.status.price_auto, supply: m.supply, supply_unit: m.unit }),
   cat_create: m => S.status.categories.push({ id: "c" + Date.now(), name: m.name, dash: false, since: null, total: 0, power: 0 }),
   cat_rename: m => { cat(m.cid).name = m.name; },
   cat_delete: m => { S.groups.forEach(g => { if (g.cat === m.cid) g.cat = null; }); S.status.categories = S.status.categories.filter(c => c.id !== m.cid); },

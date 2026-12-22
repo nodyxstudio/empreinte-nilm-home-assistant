@@ -25,6 +25,9 @@
         "title": "Impostazioni di Empreinte",
         "description": "Tutto è facoltativo. Lascia vuoto ciò che non riguarda la tua casa.",
         "data": {
+          "price_kwh": "Prezzo del kWh",
+          "supply_max": "Potenza massima del contratto",
+          "supply_unit": "Unità di questa potenza",
           "measured": "Prese smart che misurano già un apparecchio",
           "climate_entity": "Climatizzatore / pompa di calore",
           "climate_energy": "Il suo contatore di energia",
@@ -37,6 +40,9 @@
           "extra_lines": "Altri contatori di energia stimati"
         },
         "data_description": {
+          "price_kwh": "Tasse incluse. Vuoto o 0 = il prezzo impostato nella dashboard Energia di Home Assistant. Vale per tutti i costi mostrati da Empreinte.",
+          "supply_max": "Quella del tuo contratto (ad esempio 3). Appare accanto al picco del giorno. Vuoto o 0 = non mostrata.",
+          "supply_unit": "Secondo il contratto: kVA, kW o ampere.",
           "measured": "La loro potenza viene sottratta prima dell'analisi (PC, TV…): questi apparecchi non vengono mai scambiati per altro.",
           "climate_entity": "Quando è in funzione, il compressore fa salire e scendere la curva: Empreinte ignora questi piccoli gradini invece di inventare apparecchi.",
           "climate_energy": "Il suo contatore di kWh, se esiste: avrà la sua riga nel bilancio giornaliero.",
@@ -44,7 +50,7 @@
           "solar_kwc": "Potenza dei pannelli solari, installati o in progetto (ad esempio 3,2). Empreinte stima la produzione annua, quanto la casa consumerebbe direttamente e il risparmio. 0 = nessuno.",
           "solar_tilt": "In gradi (circa 30 per un normale tetto in tegole, 0 = in piano).",
           "solar_azimuth": "In gradi da sud: 0 = sud, -90 = est, 90 = ovest.",
-          "solar_sell": "In € per kWh venduto alla rete (0 se non lo vendi).",
+          "solar_sell": "Quanto ricevi per kWh venduto alla rete (0 se non lo vendi).",
           "solar_pvgis": "Produzione ora per ora su più anni di sole misurato via satellite (Commissione europea). Invia una sola volta la posizione della casa, arrotondata a circa 1 km.",
           "extra_lines": "Ad esempio contatori Powercalc (lampade, router, allarme): tolti dal «non identificato» nel bilancio, mai aggiunti alla dashboard Energia."
         }
@@ -52,7 +58,7 @@
       "init": {
         "title": "Impostazioni di Empreinte",
         "menu_options": {
-          "reglages": "Impostazioni (prese misurate, clima, frigorifero, contatori stimati)",
+          "reglages": "Impostazioni (prezzo del kWh, potenza del contratto, prese misurate, clima, frigorifero, contatori stimati)",
           "prises": "Prese condivise da più apparecchi"
         }
       },
