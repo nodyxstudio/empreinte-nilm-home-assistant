@@ -431,9 +431,15 @@ class Coordinator:
         if not self.measured or not times:
             return [0.0] * len(times)
         from homeassistant.components.recorder import get_instance, history
-        res = await get_instance(self.hass).async_add_executor_job(
-            lambda: history.state_changes_during_period(
-                self.hass, start, None, entity_id=",".join(self.measured), include_start_time_state=True))
+
+        def read():
+            res = {}
+            for eid in self.measured:
+                res.update(history.state_changes_during_period(
+                    self.hass, start, None, entity_id=eid, include_start_time_state=True))
+            return res
+
+        res = await get_instance(self.hass).async_add_executor_job(read)
         series = []
         for eid in self.measured:
             pts = sorted((st.last_updated.timestamp(), self._num(st)) for st in res.get(eid, []))
