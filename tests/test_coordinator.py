@@ -423,6 +423,17 @@ check("… et s'il n'y a rien à cette heure, on le dit (rien n'est rangé au ha
 init_src = open(os.path.join(HERE, "..", "custom_components", "empreinte", "__init__.py"), encoding="utf-8").read()
 check("Aucune action n'utilise le champ réservé « id »", 'vol.Optional("id")' not in init_src and 'vol.Required("id")' not in init_src)
 
+co11 = make()
+for d in range(4):
+    st, pr = C.time.time() - (d + 1) * 86400, [2000] * 16
+    f = E.features(pr, 8)
+    eid = co11.store.add_event(st, st + 240, 300, pr, f)
+    co11.rows[eid] = {"start": st, "end": st + 240, "base": 300, "prof": pr}
+    co11.evs.append(E.Ev(eid, f))
+co11._cluster()
+check("Quatre utilisations semblables sans nom : un seul groupe à nommer",
+      len(co11.groups) == 1 and {e.gid for e in co11.evs} == set(co11.groups), f"({len(co11.groups)} groupe(s))")
+
 if os.environ.get("DETAIL") or not ok_all:
     for e in co.evs:
         r = co.rows[e.id]

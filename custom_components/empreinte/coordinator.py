@@ -2282,6 +2282,14 @@ class Coordinator:
                 examples.setdefault(e.gid, []).append(e.f)
         engine.assign(self.evs, self.cents, examples, {gid: self.cat_of(gid) or gid for gid in examples})
         self._session_fill()
+        horizon = time.time() - EVENTS_SENT_DAYS * 86400
+        free = [e for e in self.evs if e.gid is None and not e.pinned and self.rows[e.id]["start"] > horizon]
+        for cl in engine.dbscan(free):
+            g = self._new_group()
+            for e in cl:
+                e.gid = g["id"]
+        for gid in [gid for gid, g in self.groups.items() if g["status"] == "nouveau" and not any(e.gid == gid for e in self.evs)]:
+            del self.groups[gid]
         self._recompute()
 
     def _session_fill(self) -> int:
@@ -2319,15 +2327,6 @@ class Coordinator:
                 e.gid, e.probable = cand.pop(), True
                 n += 1
         return n
-        horizon = time.time() - EVENTS_SENT_DAYS * 86400
-        free = [e for e in self.evs if e.gid is None and not e.pinned and self.rows[e.id]["start"] > horizon]
-        for cl in engine.dbscan(free):
-            g = self._new_group()
-            for e in cl:
-                e.gid = g["id"]
-        for gid in [gid for gid, g in self.groups.items() if g["status"] == "nouveau" and not any(e.gid == gid for e in self.evs)]:
-            del self.groups[gid]
-        self._recompute()
 
     def _recompute(self):
         """Centres des groupes, ressemblances et hypothèses."""
