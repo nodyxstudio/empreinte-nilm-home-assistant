@@ -458,6 +458,29 @@ co12.measured = list(past)
 subs = asyncio.run(co12._sub_at([S.T0 + 30, S.T0 + 90], None))
 check("Historique de plusieurs prises : toutes sont soustraites", subs == [1050, 1070], f"({subs})")
 
+folder = tempfile.mkdtemp()
+hass = types.SimpleNamespace(config=types.SimpleNamespace(path=lambda *a: os.path.join(folder, *a)),
+                             states=types.SimpleNamespace(get=lambda e: None),
+                             async_add_executor_job=Recorder().async_add_executor_job, async_create_task=lambda c: c.close())
+entry = types.SimpleNamespace(data=FakeEntry.data, options={"measured": list(past)}, entry_id="test")
+
+
+def restart():
+    c = C.Coordinator(hass, entry)
+    asyncio.run(c.async_start())
+    return c
+
+
+co13 = restart()
+co13.store.add_samples([(S.T0 - 86400, 900, 500), (S.T0 + 30, 1400, 0)])
+co13.store.set_meta("sub_multi", False)
+co13 = restart()
+got = [r[2] for r in co13.store.samples(S.T0 - 90000, S.T0 + 60)]
+check("Mise à jour : l'historique des prises est complété, sans perdre les anciennes valeurs", got == [500, 1050], f"({got})")
+co13.store.set_sub([(S.T0 + 30, 0)])
+got = [r[2] for r in restart().store.samples(S.T0, S.T0 + 60)][-1]
+check("… et une seule fois", got == 0, f"({got})")
+
 if os.environ.get("DETAIL") or not ok_all:
     for e in co.evs:
         r = co.rows[e.id]

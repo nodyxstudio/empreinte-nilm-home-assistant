@@ -238,6 +238,8 @@ class Coordinator:
             self.sub_now[eid] = self._num(self.hass.states.get(eid))
         if await self.hass.async_add_executor_job(self.store.get_meta, "sub_for") != sorted(self.measured):
             await self._fill_sub()
+        elif len(self.measured) > 1 and not await self.hass.async_add_executor_job(self.store.get_meta, "sub_multi"):
+            await self._fill_sub(missing_only=True)
         await self.hass.async_add_executor_job(self._load)
         await self._backfill()
         self._unsubs.append(async_track_state_change_event(self.hass, [self.power_entity], self._on_state))
@@ -456,13 +458,14 @@ class Coordinator:
             out.append(s)
         return out
 
-    async def _fill_sub(self):
+    async def _fill_sub(self, missing_only=False):
         """Complète l'historique enregistré avec la puissance des prises, puis fait tout re-mesurer."""
         times = await self.hass.async_add_executor_job(self.store.sample_times)
         if times:
             subs = await self._sub_at(times, dt_util.utc_from_timestamp(times[0] - 1))
-            await self.hass.async_add_executor_job(self.store.set_sub, list(zip(times, subs)))
+            await self.hass.async_add_executor_job(self.store.set_sub, list(zip(times, subs)), missing_only)
         await self.hass.async_add_executor_job(self.store.set_meta, "sub_for", sorted(self.measured))
+        await self.hass.async_add_executor_job(self.store.set_meta, "sub_multi", True)
         await self.hass.async_add_executor_job(self.store.set_meta, "sub_since", time.time())
         self._sub_since = time.time()
         await self.hass.async_add_executor_job(self.store.set_meta, RESEGMENT_KEY, False)

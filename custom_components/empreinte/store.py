@@ -79,8 +79,9 @@ class Store:
         return [r[0] for r in self.db.execute("SELECT ts FROM samples ORDER BY ts")]
 
     @_locked
-    def set_sub(self, rows):
-        self.db.executemany("UPDATE samples SET sub = ? WHERE ts = ?", [(s, t) for t, s in rows])
+    def set_sub(self, rows, missing_only=False):
+        only = " AND sub = 0" if missing_only else ""
+        self.db.executemany("UPDATE samples SET sub = ? WHERE ts = ?" + only, [(s, t) for t, s in rows])
         self.db.commit()
 
     @_locked
