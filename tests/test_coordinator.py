@@ -3,6 +3,7 @@
 Lancer :  python tests/test_coordinator.py
 Les modules de HA sont remplacés par de petites imitations ; la base SQLite est un fichier temporaire.
 """
+import asyncio
 import datetime
 import os
 import sys
@@ -422,6 +423,63 @@ check("… et s'il n'y a rien à cette heure, on le dit (rien n'est rangé au ha
 # Les messages de HA ont déjà un champ « id » (numéro du message) : nos actions ne doivent jamais l'utiliser.
 init_src = open(os.path.join(HERE, "..", "custom_components", "empreinte", "__init__.py"), encoding="utf-8").read()
 check("Aucune action n'utilise le champ réservé « id »", 'vol.Optional("id")' not in init_src and 'vol.Required("id")' not in init_src)
+
+co11 = make()
+for d in range(4):
+    st, pr = C.time.time() - (d + 1) * 86400, [2000] * 16
+    f = E.features(pr, 8)
+    eid = co11.store.add_event(st, st + 240, 300, pr, f)
+    co11.rows[eid] = {"start": st, "end": st + 240, "base": 300, "prof": pr}
+    co11.evs.append(E.Ev(eid, f))
+co11._cluster()
+check("Quatre utilisations semblables sans nom : un seul groupe à nommer",
+      len(co11.groups) == 1 and {e.gid for e in co11.evs} == set(co11.groups), f"({len(co11.groups)} groupe(s))")
+
+past = {"sensor.prise_a": [(S.T0, 1000)], "sensor.prise_b": [(S.T0, 50), (S.T0 + 60, 70)]}
+
+
+def one_entity(hass, start, end=None, entity_id=None, **kw):
+    if entity_id not in past:
+        return {}
+    return {entity_id: [types.SimpleNamespace(state=str(p), last_updated=datetime.datetime.fromtimestamp(t, TZ))
+                        for t, p in past[entity_id]]}
+
+
+class Recorder:
+    async def async_add_executor_job(self, fn, *args):
+        return fn(*args)
+
+
+stub("homeassistant.components")
+stub("homeassistant.components.recorder", get_instance=lambda h: Recorder(),
+     history=types.SimpleNamespace(state_changes_during_period=one_entity))
+co12 = make()
+co12.measured = list(past)
+subs = asyncio.run(co12._sub_at([S.T0 + 30, S.T0 + 90], None))
+check("Historique de plusieurs prises : toutes sont soustraites", subs == [1050, 1070], f"({subs})")
+
+folder = tempfile.mkdtemp()
+hass = types.SimpleNamespace(config=types.SimpleNamespace(path=lambda *a: os.path.join(folder, *a)),
+                             states=types.SimpleNamespace(get=lambda e: None),
+                             async_add_executor_job=Recorder().async_add_executor_job, async_create_task=lambda c: c.close())
+entry = types.SimpleNamespace(data=FakeEntry.data, options={"measured": list(past)}, entry_id="test")
+
+
+def restart():
+    c = C.Coordinator(hass, entry)
+    asyncio.run(c.async_start())
+    return c
+
+
+co13 = restart()
+co13.store.add_samples([(S.T0 - 86400, 900, 500), (S.T0 + 30, 1400, 0)])
+co13.store.set_meta("sub_multi", False)
+co13 = restart()
+got = [r[2] for r in co13.store.samples(S.T0 - 90000, S.T0 + 60)]
+check("Mise à jour : l'historique des prises est complété, sans perdre les anciennes valeurs", got == [500, 1050], f"({got})")
+co13.store.set_sub([(S.T0 + 30, 0)])
+got = [r[2] for r in restart().store.samples(S.T0, S.T0 + 60)][-1]
+check("… et une seule fois", got == 0, f"({got})")
 
 if os.environ.get("DETAIL") or not ok_all:
     for e in co.evs:

@@ -238,6 +238,8 @@ class Coordinator:
             self.sub_now[eid] = self._num(self.hass.states.get(eid))
         if await self.hass.async_add_executor_job(self.store.get_meta, "sub_for") != sorted(self.measured):
             await self._fill_sub()
+        elif len(self.measured) > 1 and not await self.hass.async_add_executor_job(self.store.get_meta, "sub_multi"):
+            await self._fill_sub(missing_only=True)
         await self.hass.async_add_executor_job(self._load)
         await self._backfill()
         self._unsubs.append(async_track_state_change_event(self.hass, [self.power_entity], self._on_state))
@@ -431,9 +433,15 @@ class Coordinator:
         if not self.measured or not times:
             return [0.0] * len(times)
         from homeassistant.components.recorder import get_instance, history
-        res = await get_instance(self.hass).async_add_executor_job(
-            lambda: history.state_changes_during_period(
-                self.hass, start, None, entity_id=",".join(self.measured), include_start_time_state=True))
+
+        def read():
+            res = {}
+            for eid in self.measured:
+                res.update(history.state_changes_during_period(
+                    self.hass, start, None, entity_id=eid, include_start_time_state=True))
+            return res
+
+        res = await get_instance(self.hass).async_add_executor_job(read)
         series = []
         for eid in self.measured:
             pts = sorted((st.last_updated.timestamp(), self._num(st)) for st in res.get(eid, []))
@@ -450,13 +458,14 @@ class Coordinator:
             out.append(s)
         return out
 
-    async def _fill_sub(self):
+    async def _fill_sub(self, missing_only=False):
         """Complète l'historique enregistré avec la puissance des prises, puis fait tout re-mesurer."""
         times = await self.hass.async_add_executor_job(self.store.sample_times)
         if times:
             subs = await self._sub_at(times, dt_util.utc_from_timestamp(times[0] - 1))
-            await self.hass.async_add_executor_job(self.store.set_sub, list(zip(times, subs)))
+            await self.hass.async_add_executor_job(self.store.set_sub, list(zip(times, subs)), missing_only)
         await self.hass.async_add_executor_job(self.store.set_meta, "sub_for", sorted(self.measured))
+        await self.hass.async_add_executor_job(self.store.set_meta, "sub_multi", True)
         await self.hass.async_add_executor_job(self.store.set_meta, "sub_since", time.time())
         self._sub_since = time.time()
         await self.hass.async_add_executor_job(self.store.set_meta, RESEGMENT_KEY, False)
@@ -2282,6 +2291,14 @@ class Coordinator:
                 examples.setdefault(e.gid, []).append(e.f)
         engine.assign(self.evs, self.cents, examples, {gid: self.cat_of(gid) or gid for gid in examples})
         self._session_fill()
+        horizon = time.time() - EVENTS_SENT_DAYS * 86400
+        free = [e for e in self.evs if e.gid is None and not e.pinned and self.rows[e.id]["start"] > horizon]
+        for cl in engine.dbscan(free):
+            g = self._new_group()
+            for e in cl:
+                e.gid = g["id"]
+        for gid in [gid for gid, g in self.groups.items() if g["status"] == "nouveau" and not any(e.gid == gid for e in self.evs)]:
+            del self.groups[gid]
         self._recompute()
 
     def _session_fill(self) -> int:
@@ -2319,15 +2336,6 @@ class Coordinator:
                 e.gid, e.probable = cand.pop(), True
                 n += 1
         return n
-        horizon = time.time() - EVENTS_SENT_DAYS * 86400
-        free = [e for e in self.evs if e.gid is None and not e.pinned and self.rows[e.id]["start"] > horizon]
-        for cl in engine.dbscan(free):
-            g = self._new_group()
-            for e in cl:
-                e.gid = g["id"]
-        for gid in [gid for gid, g in self.groups.items() if g["status"] == "nouveau" and not any(e.gid == gid for e in self.evs)]:
-            del self.groups[gid]
-        self._recompute()
 
     def _recompute(self):
         """Centres des groupes, ressemblances et hypothèses."""
